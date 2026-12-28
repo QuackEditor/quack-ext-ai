@@ -2,7 +2,7 @@
   "$schema": "./.quack/manifest.schema.json",
   "id": "quack.ai",
   "name": "Quack AI",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Complete code and suggest related edits with DeepSeek Flash. Preview changes inline and press Tab to apply them.",
   "author": "QuackEditor",
   "license": "MIT",
