@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256">
+  <title>Quack AI</title>
+  <defs>
+    <linearGradient id="sky" x2=".8" y2="1">
+      <stop stop-color="#8571ff"/><stop offset=".54" stop-color="#6547e5"/><stop offset="1" stop-color="#382495"/>
+    </linearGradient>
+    <radialGradient id="down" cx=".62" cy=".29" r=".75">
+      <stop stop-color="#fff6ae"/><stop offset=".55" stop-color="#ffdf53"/><stop offset="1" stop-color="#ffab23"/>
+    </radialGradient>
+    <linearGradient id="beak" x2=".1" y2="1">
+      <stop stop-color="#ff9636"/><stop offset="1" stop-color="#f55227"/>
+    </linearGradient>
+    <path id="duck" d="M37 157Q34 150 42 152Q61 159 77 147C47 108 69 67 104 58Q90 50 91 40Q105 39 118 48Q120 32 141 26Q144 41 138 52C175 52 200 85 194 122Q190 145 168 157C190 194 157 223 104 220C64 218 41 197 37 157Z"/>
+    <path id="star" d="M0 -28 Q4 -7 9 -5 Q16 -2 25 0 Q7 4 5 9 Q2 16 0 28 Q-5 7 -10 5 Q-17 2 -25 0 Q-6 -4 -5 -9Z"/>
+  </defs>
+  <rect x="5" y="5" width="246" height="246" rx="63" fill="url(#sky)"/>
+  <use href="#star" x="48" y="67" fill="#adf7ff" transform="rotate(-8 48 67)"/>
+  <circle cx="51" cy="106" r="4" fill="#ecefff"/>
+  <circle cx="187" cy="46" r="4.5" fill="#c1b6ff"/>
+  <use href="#duck" transform="translate(0 7)" fill="#372175" stroke="#372175" stroke-width="8" opacity=".8"/>
+  <use href="#duck" fill="url(#down)" stroke="#fff4b5" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M101 154Q83 147 74 134Q75 151 94 162Q119 177 138 164Q119 164 101 154" fill="#f3a322" opacity=".7"/>
+  <path d="M97 162Q82 181 59 174C70 206 130 210 127 182Q126 165 97 162" fill="#f89d22"/>
+  <path d="M97 159Q81 175 60 170C71 195 125 202 126 177Q124 161 97 159" fill="#ffea79"/>
+  <ellipse cx="149" cy="100" rx="12.5" ry="15" fill="#301c39"/>
+  <circle cx="153.5" cy="94.5" r="4.6" fill="white"/>
+  <ellipse cx="120" cy="124" rx="13" ry="7.5" fill="#ff9180"/>
+  <path d="M167 123Q169 107 185 108Q194 109 201 114Q210 119 220 119C231 125 218 134 214 136C205 154 173 150 167 123" fill="url(#beak)" stroke="#d85a25" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M169 125C177 137 203 136 216 131" stroke="#993b1c" stroke-width="4" stroke-linecap="round" fill="none"/>
+  <use href="#star" x="208" y="184" fill="#fff9cd" transform="rotate(10 208 184)"/>
+  <use href="#star" fill="#aaf6ff" transform="translate(215 66)scale(.52)"/>
+</svg>
