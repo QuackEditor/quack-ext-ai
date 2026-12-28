@@ -1,0 +1,115 @@
+import { accounts, commands, inlineHints, ui, type InlineHintContext, type InlineHint } from "quack"
+import { fill, frame, recentChange, reusable, rewrite, route, type Change, type Frame } from "./completion"
+import { complete, failure } from "./deepseek"
+import { editPatterns, excluded, patterns } from "./privacy"
+
+interface Snapshot {
+  expiry: number
+  changedAt: number
+  frame: Frame
+  path?: string
+  language: string
+  change?: Change
+  suggestion?: string
+}
+
+export function activate(): void {
+  // One extension instance per project. Keep only the most recent window
+  // in each of a few drafts. No code, history or responses go into storage.
+  const history = new Map<string, Snapshot>()
+  function forget(id: string) {
+    const snapshot = history.get(id)
+    if (snapshot) clearTimeout(snapshot.expiry)
+    history.delete(id)
+  }
+  let generation = 0
+  let retryAfter = 0
+  const clear = () => {
+    generation++
+    retryAfter = 0
+    for (const id of history.keys()) forget(id)
+  }
+  commands.register("setKey", { async run(ctx) {
+    const login = await ctx.signIn("deepseek")
+    if (login) {
+      clear()
+      if (!login.sessionOnly) await ui.notify("DeepSeek key set. Select Quack AI under Project tools → Inline hint provider.")
+    }
+  } })
+  commands.register("removeKey", { async run(ctx) {
+    if (!await ctx.pick([
+      { label: "Cancel", value: false },
+      { label: "Remove key from all projects", value: true },
+    ], { title: "Remove shared DeepSeek key?" })) return
+    await accounts.signOut("deepseek")
+    clear()
+    await ui.notify("Removed the shared DeepSeek key.")
+  } })
+  commands.register("ignore", { async run(ctx) {
+    if (await editPatterns(ctx)) {
+      clear()
+      await ui.notify("Updated Quack AI exclusions for this project.")
+    }
+  } })
+
+  async function provide(ctx: InlineHintContext): Promise<InlineHint[]> {
+    const { signal, trigger, draftId, path, language } = ctx
+    const manual = trigger === "manual"
+    const token = ++generation
+    const active = () => token === generation && !signal.aborted
+    const now = Date.now()
+    if (!manual && now < retryAfter) return []
+    if (excluded(path, await patterns())) {
+      forget(draftId)
+      return []
+    }
+    if (!active()) return []
+    if (!await accounts.current("deepseek")) {
+      if (!active()) return []
+      clear()
+      if (manual) await ui.notify("Run Quack AI: Set DeepSeek API key first.")
+      return []
+    }
+    if (!active()) return []
+    const data = await ctx.readLines({ beforeLines: 80, afterLines: 40 })
+    if (!active()) return []
+    const current = frame(ctx, data)
+    if (!current) return []
+    const prev = history.get(draftId)
+    const last = prev && prev.path === path && prev.language === language ? prev : undefined
+    const observed = last && recentChange(last.frame, current)
+    const change = observed ?? (last && now - last.changedAt < 30000 ? last.change : undefined)
+    forget(draftId)
+    const snapshot: Snapshot = {
+      path, language, frame: current, change, changedAt: observed ? now : last?.changedAt ?? 0,
+      expiry: setTimeout(() => history.delete(draftId), 45000),
+    }
+    history.set(draftId, snapshot)
+    if (history.size > 6) forget(history.keys().next().value!)
+    if (!manual && last?.suggestion) {
+      const remaining = reusable(last.frame, current, last.suggestion)
+      if (remaining !== undefined) {
+        snapshot.suggestion = remaining
+        return remaining.trim() ? [{ text: remaining }] : []
+      }
+    }
+    const job = route(current, change, last?.frame)
+    if (!manual && job.kind === "fill" && !job.prompt.trim()) return []
+    try {
+      const text = await complete(job, language, signal)
+      if (!active()) return []
+      retryAfter = 0
+      const hint = job.kind === "fill" ? fill(job, text, ctx.position) : rewrite(job, text, ctx.position)
+      if (!hint) return []
+      if (!hint.range) snapshot.suggestion = hint.text
+      return [hint]
+    } catch (e) {
+      if (active()) {
+        retryAfter = Date.now() + 30000
+        if (manual) await ui.notify(failure(e), "warning")
+      }
+      return []
+    }
+  }
+  inlineHints.register({ provide })
+}

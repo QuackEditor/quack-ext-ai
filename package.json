@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "scripts": { "types": "tsc -p ." },
+  "devDependencies": { "typescript": "^7.1.2" }
+}

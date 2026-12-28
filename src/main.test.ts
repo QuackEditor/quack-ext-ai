@@ -1,0 +1,252 @@
+import { accounts } from "quack"
+import { assert, editor, provideHints, run, test } from "quack/test"
+import { excluded } from "./privacy"
+
+const fim = "https://api.deepseek.com/beta/completions"
+const chat = "https://api.deepseek.com/chat/completions"
+const enable = () => editor.signIn("deepseek", { name: "DeepSeek", server: "api.deepseek.com" })
+function draft(text: string, path = "source.go") {
+  const offset = text.indexOf("|")
+  const parts = text.slice(0, offset).split("\n")
+  const pos = { line: parts.length - 1, character: parts.at(-1)!.length }
+  editor.setDocument(path, text.replace("|", ""), { selection: { start: pos, end: pos } })
+}
+function reply(text: string, reason = "stop") {
+  editor.respond("POST", fim, { body: { choices: [{ text, finish_reason: reason }] } })
+}
+function edit(code: string) {
+  const message = { content: JSON.stringify({ code }) }
+  editor.respond("POST", chat, { body: { choices: [{ message, finish_reason: "stop" }] } })
+}
+
+test("set and remove the shared key only on command", async () => {
+  draft("a.tab|()")
+  assert.equal(await provideHints("go", "manual"), [])
+  assert.equal(editor.requests.length, 0)
+  editor.answer("DeepSeek")
+  await run("setKey")
+  assert.ok(await accounts.current("deepseek"))
+  editor.answer("Cancel")
+  await run("removeKey")
+  assert.ok(await accounts.current("deepseek"))
+  editor.answer("Remove key from all projects")
+  await run("removeKey")
+  assert.equal(await accounts.current("deepseek"), null)
+})
+
+test("one request, no duplicated parentheses and a fresh manual hint", async () => {
+  enable()
+  editor.setDocument("other.go", "unrelated")
+  draft("a.tab|()")
+  reply("Row()")
+  assert.equal(await provideHints("go"), [{ text: "Row" }])
+  const req = editor.requests[0]!
+  assert.equal(req.url, fim)
+  assert.equal(req.account, "deepseek")
+  assert.equal(req.headers, { "Content-Type": "application/json" })
+  assert.equal(JSON.parse(req.body), { prompt: "a.tab", suffix: "()", stream: false, max_tokens: 128, model: "deepseek-flash" })
+  draft("a.tabR|()")
+  assert.equal(await provideHints("go"), [{ text: "ow" }])
+  assert.equal(editor.requests.length, 1)
+  reply("ows")
+  assert.equal(await provideHints("go", "manual"), [{ text: "ows" }])
+  assert.equal(editor.requests.length, 2)
+  assert.equal(editor.text("source.go"), "a.tabR()")
+})
+
+test("private files and ignore rules block both routes", async () => {
+  enable()
+  editor.answer("Add pattern")
+  editor.answer("private/**")
+  await run("ignore")
+  reply("result")
+  for (const path of [".env.local", "src/prod.env", ".aws/credentials", "test/key.pem", "ssh/id_rsa", "private/sub/file.go"]) {
+    draft("x := |", path)
+    assert.equal(await provideHints("go"), [])
+    assert.equal(await provideHints("go", "manual"), [])
+  }
+  assert.equal(editor.requests.length, 0)
+  editor.answer("Remove private/**")
+  await run("ignore")
+  assert.equal(await provideHints("go"), [{ text: "result" }])
+  assert.ok(excluded("src/deep/a.local.ts", ["**/*.local.ts"]))
+  assert.ok(excluded("a.local.ts", ["**/*.local.ts"]))
+  assert.ok(!excluded("a.ts", ["**/*.local.ts"]))
+})
+
+test("untitled drafts allow both triggers, named drafts do not reuse their cache", async () => {
+  enable()
+  draft("x := |", "")
+  reply("newValue")
+  assert.equal(await provideHints("go"), [{ text: "newValue" }])
+  assert.equal(await provideHints("go", "manual"), [{ text: "newValue" }])
+  draft("x := |")
+  reply("other")
+  assert.equal(await provideHints("go"), [{ text: "other" }])
+  assert.equal(editor.requests.length, 3)
+})
+
+test("preserves indentation on blank lines and trims a closing block", async () => {
+  enable()
+  draft("func f() {\r\n\t|\r\n}")
+  reply("if ok {\n\t\treturn\n\t}\n}")
+  assert.equal(await provideHints("go"), [{ text: "if ok {\n\t\treturn\n\t}" }])
+  draft("  |")
+  assert.equal(await provideHints("go"), [])
+  assert.equal(editor.requests.length, 1)
+})
+
+test("replaces a transposed identifier tail using UTF-16 offsets", async () => {
+  enable()
+  draft("🦆fetchUs|re(id)")
+  reply("er")
+  assert.equal(await provideHints("go"), [{ text: "er", range: {
+    start: { line: 0, character: 9 }, end: { line: 0, character: 11 },
+  } }])
+  assert.equal(JSON.parse(editor.requests[0]!.body).suffix, "(id)")
+  reply("delete")
+  assert.equal(await provideHints("go", "manual"), [])
+})
+
+test("a recent rename suggests a single edit across adjacent lines", async () => {
+  enable()
+  draft("row := load()|\nrow.paint()\nreturn row.height")
+  reply("")
+  await provideHints("go")
+  draft("item := load()\nrow.paint()\nreturn row|.height")
+  edit("item.paint()\nreturn item.height")
+  assert.equal(await provideHints("go"), [{ text: "item.paint()\nreturn item.height", range: {
+    start: { line: 1, character: 0 }, end: { line: 2, character: 17 },
+  } }])
+  assert.equal(editor.requests.length, 2)
+  const req = editor.requests[1]!
+  assert.equal(req.url, chat)
+  const body = JSON.parse(req.body)
+  assert.equal(body.model, "deepseek-flash")
+  assert.equal(body.thinking.type, "disabled")
+  assert.equal(JSON.parse(body.messages[1].content).editable, "row.paint()\nreturn row.height")
+  edit("some other code")
+  assert.equal(await provideHints("go", "manual"), [])
+  assert.equal(editor.requests.length, 3)
+})
+
+test("empty, fenced or incomplete responses never become edits", async () => {
+  enable()
+  draft("x := |")
+  for (const text of ["", "  ", "\x60\x60\x60go\nx\n\x60\x60\x60"]) {
+    reply(text)
+    assert.equal(await provideHints("go", "manual"), [])
+  }
+  reply("truncated", "length")
+  assert.equal(await provideHints("go", "manual"), [])
+})
+
+test("rate limits back off silently and allow an explicit retry", async () => {
+  enable()
+  draft("x := |")
+  editor.respond("POST", fim, { status: 429 })
+  assert.equal(await provideHints("go"), [])
+  assert.equal(editor.notices.length, 0)
+  assert.equal(await provideHints("go"), [])
+  assert.equal(editor.requests.length, 1)
+  reply("value")
+  assert.equal(await provideHints("go", "manual"), [{ text: "value" }])
+})
+
+test("keeps a nested closing delimiter when the suffix closes the outer call", async () => {
+  enable()
+  draft("render(|)")
+  reply("size()")
+  assert.equal(await provideHints("go"), [{ text: "size()" }])
+})
+
+test("propagates a new argument without changing unrelated code", async () => {
+  enable()
+  draft("load(first)|\nload(second)")
+  reply("")
+  await provideHints("go")
+  draft("load(ctx, first)\nload(second)|")
+  edit("load(ctx, second)")
+  assert.equal(await provideHints("go"), [{ text: "load(ctx, second)", range: {
+    start: { line: 1, character: 0 }, end: { line: 1, character: 12 },
+  } }])
+  edit("load(ctx, somethingElse)")
+  assert.equal(await provideHints("go", "manual"), [])
+  assert.equal(editor.requests.length, 3)
+})
+
+test("accepts a related two-line rewrite and refuses an unrelated expression", async () => {
+  enable()
+  draft("row := a.tabRow()\nreturn row.|")
+  reply("")
+  await provideHints("go")
+  draft("row := a.tabRow()\nreturn row.height|")
+  edit("return a.tabRow().height")
+  assert.equal(await provideHints("go"), [{ text: "return a.tabRow().height", range: {
+    start: { line: 0, character: 0 }, end: { line: 1, character: 17 },
+  } }])
+  assert.equal(editor.requests.at(-1)?.url, chat)
+  draft("row := a.tabRow()\nreturn row.width|")
+  edit("return a.tabRow().unrelated")
+  assert.equal(await provideHints("go"), [])
+})
+
+test("manual completion works on a blank first line, automatic completion waits", async () => {
+  enable()
+  draft("|\nfunc main() {}")
+  reply("package main")
+  assert.equal(await provideHints("go"), [])
+  assert.equal(editor.requests.length, 0)
+  assert.equal(await provideHints("go", "manual"), [{ text: "package main" }])
+  assert.equal(editor.requests.length, 1)
+})
+
+test("sends a bounded window without the path, older drafts or unrelated files", async () => {
+  enable()
+  reply("next")
+  draft("PREVIOUS_CONTENT|", "old.go")
+  await provideHints("go")
+  draft("BEFORE\n" + "near\n".repeat(90) + "here|\n" + "next\n".repeat(50) + "AFTER", "private-name.go")
+  await provideHints("go")
+  const body = editor.requests[1]!.body
+  assert.ok(!/old.go|PREVIOUS_CONTENT|private-name.go|BEFORE|AFTER/.test(body))
+  assert.equal(JSON.parse(body).prompt, "near\n".repeat(80) + "here")
+  assert.equal(JSON.parse(body).suffix, "\nnext".repeat(40))
+})
+
+test("do not reuse a suggestion after changing the suffix or excluding its file", async () => {
+  enable()
+  draft("a.tab|()")
+  reply("Row")
+  await provideHints("go")
+  draft("a.tab|[i]")
+  reply("s")
+  assert.equal(await provideHints("go"), [{ text: "s" }])
+  editor.answer("Add pattern")
+  editor.answer("source.go")
+  await run("ignore")
+  assert.equal(await provideHints("go"), [])
+  assert.equal(editor.requests.length, 2)
+})
+
+test("do not simplify an assignment to an existing variable", async () => {
+  enable()
+  draft("state = load()\nreturn state.|")
+  reply("")
+  await provideHints("go")
+  draft("state = load()\nreturn state.value|")
+  edit("return load().value")
+  assert.equal(await provideHints("go"), [])
+  assert.equal(editor.requests.at(-1)?.url, fim)
+})
+
+test("a new argument for load does not apply to reload", async () => {
+  enable()
+  draft("load(first)|\nreload(second)")
+  reply("")
+  await provideHints("go")
+  draft("load(ctx, first)\nreload(second)|")
+  edit("reload(ctx, second)")
+  assert.equal(await provideHints("go"), [])
+  assert.equal(editor.requests.at(-1)?.url, fim)
+})

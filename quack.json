@@ -1,0 +1,30 @@
+{
+  "$schema": "./.quack/manifest.schema.json",
+  "id": "quack.ai",
+  "name": "Quack AI",
+  "version": "0.1.0",
+  "description": "Complete code and suggest related edits with DeepSeek Flash. Preview changes inline and press Tab to apply them.",
+  "author": "QuackEditor",
+  "license": "MIT",
+  "categories": ["AI", "Productivity"],
+  "icon": "assets/quack-ai.png",
+  "screenshots": ["assets/quack-ai-completion.png", "assets/quack-ai-next-edit.png"],
+  "api": 8,
+  "main": "src/main.ts",
+  "inlineHints": true,
+  "commands": {
+    "setKey": { "title": "Set DeepSeek API key" },
+    "removeKey": { "title": "Remove DeepSeek API key" },
+    "ignore": { "title": "Edit ignore patterns" }
+  },
+  "permissions": {
+    "documents": "read",
+    "accounts": {
+      "deepseek": {
+        "title": "DeepSeek",
+        "server": "api.deepseek.com",
+        "apiKey": { "post": ["/beta/completions", "/chat/completions"] }
+      }
+    }
+  }
+}
