@@ -27,6 +27,8 @@ Quack waits 250 ms after an edit. If you type part of a suggested completion, Qu
 | Ctrl+Z | Undo the entire completion cycle. |
 | Ctrl+Space | Show local words. With no word prefix, request a suggestion from Quack AI. |
 
+Quack AI uses the draft’s tab or space setting to align suggested code. On older Quack builds it infers indentation from nearby lines. When a suggestion starts a new statement after a completed call or opens a block body, Quack AI can supply a missing newline. Check the preview before accepting, especially in indentation-sensitive languages.
+
 **Next Edit** compares nearby code with a recent snapshot of the same draft. For example, after renaming `row` to `item`, you can request a suggestion at another use of `row`. Red shows the existing lines and green shows the proposed replacement. The draft stays untouched until you accept.
 
 ![Next Edit updates two uses after a rename](assets/quack-ai-next-edit.png)

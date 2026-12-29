@@ -1,4 +1,5 @@
 import type { InlineHint, InlineHintContext, InlineHintLines, Position } from "quack"
+import { align } from "./indent"
 
 // Keep complete lines nearest the cursor. Bound even single-line generated files.
 export interface Frame {
@@ -169,11 +170,14 @@ function clean(s: string) {
   return !!s.trim() && s.length <= 4096 && !/[\r\0]|^\s*\x60\x60\x60/m.test(s)
 }
 
-export function fill(gap: Gap, text: string, caret: Position): InlineHint | undefined {
+export function fill(gap: Gap, text: string, ctx: Pick<InlineHintContext, "position" | "language" | "indentUnit">): InlineHint | undefined {
   text = text.replace(/\r\n/g, "\n")
   if (!clean(text) || /^\s*(?:here(?:'s| is) (?:a|the|your)|sure[,!])/i.test(text)) return
   const line = gap.prompt.slice(gap.prompt.lastIndexOf("\n") + 1)
   if (line.trim().length >= 3 && text.startsWith(line)) text = text.slice(line.length)
+  const caret = ctx.position
+  const layout = align(gap.prompt, gap.suffix, text, ctx.language, ctx.indentUnit)
+  text = layout.text
   // Strip only exact overlap with code already to the right, including
   // paired delimiters and duplicated lines at the end of a block.
   for (let n = Math.min(text.length, gap.suffix.length, 1024); n > 0; n--) {
@@ -192,6 +196,12 @@ export function fill(gap: Gap, text: string, caret: Position): InlineHint | unde
     }
   }
   if (!clean(text) || text === gap.remove || text === line.trim()) return
+  if (layout.replaceIndent) {
+    return { text, range: { start: { line: caret.line, character: 0 }, end: caret } }
+  }
+  if (layout.closingIndent !== undefined && text.startsWith("\n")) {
+    text = text.trimEnd() + "\n" + layout.closingIndent
+  }
   if (!gap.remove) return { text }
   if (text.endsWith(gap.remove)) {
     const inserted = text.slice(0, -gap.remove.length)

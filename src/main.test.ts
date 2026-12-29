@@ -1,5 +1,6 @@
 import { accounts } from "quack"
 import { assert, editor, provideHints, run, test } from "quack/test"
+import { fill } from "./completion"
 import { excluded } from "./privacy"
 
 const fim = "https://api.deepseek.com/beta/completions"
@@ -262,4 +263,60 @@ test("keeps distant definitions on both sides within separate character limits",
   const body = JSON.parse(editor.requests[0]!.body)
   assert.equal(body.prompt, before)
   assert.equal(body.suffix, after)
+})
+
+function suggestion(source: string, text: string, language = "go", indentUnit?: string) {
+  const [prompt, suffix] = source.split("|") as [string, string]
+  const lines = prompt.split("\n")
+  const position = { line: lines.length - 1, character: lines.at(-1)!.length }
+  return fill({ kind: "fill", prompt, suffix, remove: "" }, text, { position, language, indentUnit })
+}
+
+test("put a new statement on its own line after finished code", async () => {
+  enable()
+  draft("func f() {\n\trow := load()|\n}")
+  reply("    return row")
+  assert.equal(await provideHints("go"), [{ text: "\n\treturn row" }])
+  assert.equal(suggestion("  start();|", "run()", "typescript"), { text: "\n  run()" })
+  assert.equal(suggestion("  start();|", "\n        run()", "typescript"), { text: "\n  run()" })
+})
+
+test("indent new blocks, reuse closing braces and respect the editor override", () => {
+  assert.equal(suggestion("func f() {|\n}", "return 1\n}"), { text: "\n\treturn 1" })
+  assert.equal(suggestion("func f() {|\n}", "return 1\n}\n"), { text: "\n\treturn 1" })
+  assert.equal(suggestion("  if (ok) {|}", "return 1\n}", "typescript", "  "), { text: "\n    return 1\n  " })
+  assert.equal(suggestion("func f() {|", "   if ok {\n  run()\n      }\n}", "go", "   "),
+    { text: "\n   if ok {\n      run()\n   }\n}" })
+  assert.equal(suggestion("func f() {|\n}", "if ok {\nreturn\n}"), { text: "\n\tif ok {\n\t\treturn\n\t}" })
+})
+
+test("align blank lines without doubling indentation or inserting another blank line", () => {
+  const at = "func f() {\n\t|\n}"
+  for (const result of ["run()", "  run()", "\t\trun()", "\n        run()"]) {
+    assert.equal(suggestion(at, result), { text: "run()" })
+  }
+  assert.equal(suggestion("  if (ready) {\n  |", "run()", "javascript", "  "), { text: "  run()" })
+  assert.equal(suggestion("if (ready) {\n      |", "run()", "javascript", "  "), {
+    text: "  run()", range: { start: { line: 1, character: 0 }, end: { line: 1, character: 6 } },
+  })
+})
+
+test("match nested Python blocks while preserving a dedent", () => {
+  assert.equal(suggestion("def check(x):|", "if x:\n  return True\nreturn False", "python"),
+    { text: "\n    if x:\n        return True\n    return False" })
+})
+
+test("leave inline expressions, literal contents and non-code text alone", () => {
+  assert.equal(suggestion("a.tab|", "Row"), { text: "Row" })
+  assert.equal(suggestion("row := a.tab|", "Row()"), { text: "Row()" })
+  assert.equal(suggestion("x := value.|", "String()"), { text: "String()" })
+  assert.equal(suggestion("  row := |", "load()"), { text: "load()" })
+  assert.equal(suggestion("  row := |", "      load()"), { text: "load()" })
+  assert.equal(suggestion("  getData()|", "\n.map(f)\n  .filter(g)", "typescript", "  "),
+    { text: "\n    .map(f)\n    .filter(g)" })
+  assert.equal(suggestion("  load()|", ".value"), { text: ".value" })
+  assert.equal(suggestion("  call(|)", "load()"), { text: "load()" })
+  assert.equal(suggestion("  // load()|", " return value"), { text: " return value" })
+  assert.equal(suggestion("x := \x60line\n  |", "    indent"), { text: "    indent" })
+  assert.equal(suggestion("  |", "    body", "markdown"), { text: "    body" })
 })

@@ -9,6 +9,7 @@ interface Snapshot {
   frame: Frame
   path?: string
   language: string
+  indentUnit?: string
   change?: Change
   suggestion?: string
 }
@@ -76,12 +77,12 @@ export function activate(): void {
     const current = frame(ctx, data)
     if (!current) return []
     const prev = history.get(draftId)
-    const last = prev && prev.path === path && prev.language === language ? prev : undefined
+    const last = prev && prev.path === path && prev.language === language && prev.indentUnit === ctx.indentUnit ? prev : undefined
     const observed = last && recentChange(last.frame, current)
     const change = observed ?? (last && now - last.changedAt < 30000 ? last.change : undefined)
     forget(draftId)
     const snapshot: Snapshot = {
-      path, language, frame: current, change, changedAt: observed ? now : last?.changedAt ?? 0,
+      path, language, indentUnit: ctx.indentUnit, frame: current, change, changedAt: observed ? now : last?.changedAt ?? 0,
       expiry: setTimeout(() => history.delete(draftId), 45000),
     }
     history.set(draftId, snapshot)
@@ -99,7 +100,7 @@ export function activate(): void {
       const text = await complete(job, language, signal)
       if (!active()) return []
       retryAfter = 0
-      const hint = job.kind === "fill" ? fill(job, text, ctx.position) : rewrite(job, text, ctx.position)
+      const hint = job.kind === "fill" ? fill(job, text, ctx) : rewrite(job, text, ctx.position)
       if (!hint) return []
       if (!hint.range) snapshot.suggestion = hint.text
       return [hint]
