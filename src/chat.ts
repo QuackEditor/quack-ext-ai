@@ -105,7 +105,7 @@ export class Chat {
         onExit: reason => this.disconnected(reason),
       })
       await this.request(initialize, {
-        clientInfo: { name: "quackie", title: "Quackie", version: "0.2.0" },
+        clientInfo: { name: "quackie", title: "Quackie", version: "0.3.0" },
         capabilities: { experimentalApi: false },
       })
     } catch (e) {
