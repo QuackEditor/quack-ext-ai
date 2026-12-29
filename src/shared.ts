@@ -15,6 +15,8 @@ export function supports(model: Model, effort: string) {
 export type Permission = "read" | "ask" | "auto" | "full"
 export const pageSize = 40
 export type SessionRow = {
+  open: boolean
+  closable: boolean
   saved: boolean
   key: number
   title: string
@@ -29,6 +31,8 @@ export type State = {
   approval: Approval | null
   favorites: Favorite[]
   sessions: SessionRow[]
+  openKeys: number[]
+  closable: boolean
   more: boolean
   offset: number
   waiting: number
@@ -51,6 +55,7 @@ export type Conversation = {
   sent: number
 }
 export type Action =
+  | { type: "close", target: number, draft: boolean }
   | { type: "switch" | "rename" | "archive", target: number }
   | { type: "search", query: string, archived: boolean, offset: number }
   | { type: "older" }

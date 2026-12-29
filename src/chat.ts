@@ -13,7 +13,6 @@ type Entry = {
 }
 const indexKey = "chat.sessions"
 
-
 // Only opaque local keys cross the WebView boundary. Thread IDs come from
 // Codex or this project's index, never from a page action.
 export class Chat {
@@ -116,22 +115,68 @@ export class Chat {
     for (const entry of this.entries.values()) entry.live?.dispose()
   }
 
+  private blank() {
+    return Array.from(this.entries.values()).find(e => !e.title) ?? this.create()
+  }
+
+  private otherOpen(entry: Entry) {
+    return Array.from(this.entries.values()).filter(e => e !== entry && e.live && !e.archived)
+      .sort((a, b) => b.updated - a.updated)[0]
+  }
+
+  private closable(entry: Entry) {
+    const session = entry.live
+    return !!session && !entry.archived && !session.busy && session.state.status !== "connecting" &&
+      (!!entry.title || !!this.otherOpen(entry))
+  }
+
+  private async close(ctx: CommandContext, entry: Entry, draft: boolean) {
+    const session = entry.live
+    if (!session || !this.closable(entry)) return
+    if (draft || session.state.attachment) {
+      const confirmed = await ctx.pick([
+        { label: "Cancel", value: false },
+        { label: "Discard draft and close", value: true },
+      ], { title: "Discard the unsent draft and attachments?" })
+      if (!confirmed || this.closed || session !== entry.live || !this.closable(entry)) return
+    }
+
+    session.dispose()
+    entry.live = undefined
+    for (const [id, request] of this.requests) {
+      if (request.session === session) this.requests.delete(id)
+    }
+    const subscribed = this.threads.get(entry.thread) === session && this.threads.delete(entry.thread)
+    if (!entry.title) this.entries.delete(entry.key)
+    // Queue unsubscribe before a possible resume of the same thread.
+    if (subscribed) {
+      void this.write({ method: "thread/unsubscribe", id: ++this.next, params: { threadId: entry.thread } })
+        .catch(() => {
+          if (this.active.live) this.active.live.state.error = "Could not unsubscribe from the closed chat."
+          this.refresh()
+        })
+    }
+    if (this.active === entry) await this.select(this.otherOpen(entry) ?? this.blank())
+  }
+
   private summaries() {
     const rows: SessionRow[] = []
+    const openKeys: number[] = []
     let running = 0, waiting = 0, unread = 0
     for (const e of this.entries.values()) {
+      if (e.live) openKeys.push(e.key)
       if (e.live?.busy) running++
       if (e.live?.approval) waiting++
       if (e.unread) unread++
       const title = e.title || "New chat"
       if (e.archived !== this.archived || !title.toLowerCase().includes(this.query)) continue
-      rows.push({ saved: !!e.title, key: e.key, title, updated: e.updated, unread: e.unread, archived: e.archived,
+      rows.push({ open: !!e.live && !e.archived, closable: this.closable(e), saved: !!e.title, key: e.key, title, updated: e.updated, unread: e.unread, archived: e.archived,
         status: e.live?.approval ? "approval" : e.live?.busy ? "working" : e.live?.state.error ? "failed" : "idle" })
     }
     const priority = { approval: 2, working: 1, failed: 0, idle: 0 }
-    rows.sort((a, b) => priority[b.status] - priority[a.status] || b.updated - a.updated || b.key - a.key)
+    rows.sort((a, b) => priority[b.status] - priority[a.status] || Number(b.open) - Number(a.open) || b.updated - a.updated || b.key - a.key)
     if (this.offset >= rows.length) this.offset = 0
-    return { running, waiting, unread, sessions: rows.slice(this.offset, this.offset + pageSize),
+    return { running, waiting, unread, openKeys, closable: this.closable(this.active), sessions: rows.slice(this.offset, this.offset + pageSize),
       offset: this.offset, more: rows.length > this.offset + pageSize }
   }
 
@@ -296,11 +341,13 @@ export class Chat {
       this.offset = typeof a.offset === "number" && Number.isSafeInteger(a.offset) && a.offset >= 0 ? a.offset : 0
     } else if (!this.connected) return
     else if (a.type === "new") {
-      await this.select(this.create())
+      const blank = this.blank()
+      if (blank !== this.active || current.state.status === "offline") await this.select(blank)
     } else if (typeof a.target === "number") {
       const entry = this.entries.get(a.target)
       if (!entry) return
       if (a.type === "switch") await this.select(entry)
+      else if (a.type === "close") await this.close(ctx, entry, a.draft === true)
       else if (a.type === "rename" && entry.title) {
         const title = (await ctx.prompt({ title: "Rename chat", value: entry.title }))?.trim()
         if (!title) return
@@ -311,8 +358,7 @@ export class Chat {
         if (entry.live) entry.live.state.permission = "read"
         entry.unread = false
         if (entry === this.active) {
-          const next = Array.from(this.entries.values()).filter(e => !e.archived).sort((a, b) => b.updated - a.updated)[0]
-          await this.select(next ?? this.create())
+          await this.select(this.otherOpen(entry) ?? this.blank())
         } else await this.save()
       }
     } else await current.act(ctx, action)

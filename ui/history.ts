@@ -59,7 +59,7 @@ function age(updated: number) {
   return Math.floor(minutes / 1440) + "d"
 }
 
-function row(entry: SessionRow, current: boolean) {
+function row(entry: SessionRow, current: boolean, close: (key: number) => void) {
   const container = document.createElement("div")
   const open = document.createElement("button")
   open.className = entry.status
@@ -95,12 +95,20 @@ function row(entry: SessionRow, current: boolean) {
       container.append(action)
     }
   }
+  if (entry.closable) {
+    const button = document.createElement("button")
+    button.title = "Close chat"
+    button.setAttribute("aria-label", "Close chat · " + entry.title)
+    button.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg>'
+    button.onclick = () => close(entry.key)
+    container.append(button)
+  }
   return container
 }
 
-export function updateHistory(s: State) {
+export function updateHistory(s: State, close: (key: number) => void) {
   toggle.disabled = !s.connected
-  element("chatTitle").textContent = s.title || "Chats"
+  element("chatTitle").textContent = s.title || "New chat"
   toggle.title = s.title || "Chat history"
   const badge = element("activity")
   badge.hidden = !(s.waiting || s.unread || s.running)
@@ -119,13 +127,13 @@ export function updateHistory(s: State) {
   const today = new Date().setHours(0, 0, 0, 0)
   for (const entry of s.sessions) {
     const heading = entry.status === "working" || entry.status === "approval" ? "Running" :
-      entry.updated >= today ? "Today" : entry.updated >= today - 86400000 ? "Yesterday" : "Earlier"
+      entry.open ? "Open" : entry.updated >= today ? "Today" : entry.updated >= today - 86400000 ? "Yesterday" : "Earlier"
     if (heading !== group) {
       const title = document.createElement("strong")
       title.textContent = group = heading
       list.append(title)
     }
-    list.append(row(entry, s.key === entry.key))
+    list.append(row(entry, s.key === entry.key, close))
   }
   if (!s.sessions.length) list.textContent = "No chats found"
 }

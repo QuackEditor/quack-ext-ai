@@ -30,7 +30,9 @@ Quackie renders Markdown as Codex replies. Click a file link to open it in a Qua
 
 ### Switch and resume chats
 
-Click **New chat** (+) while a reply is running to start another conversation. Click the chat title at the top left to switch between chats or search this project’s titles. Running chats appear first. **!** means a chat needs approval and **●** marks an unread reply. Stop and approval buttons apply to the displayed chat. Concurrent chats work in the same project folder and can edit the same files.
+Click **New chat** (+) to start another conversation, even while a reply is running. There is only one unsent chat. Clicking + again returns to it with its draft and selection. Click the chat title at the top left to switch between chats or search this project’s titles. Running chats appear first. **!** means a chat needs approval and **●** marks an unread reply. Stop and approval buttons apply to the displayed chat. Concurrent chats work in the same project folder and can edit the same files.
+
+Click **×** in the header or chat list to close an open chat. Stop a running reply first. Quackie asks before discarding an unsent draft or attachment. Saved chats leave **Open** and remain in history. Select one to resume it in **Read-only** mode.
 
 Use the pencil to rename a chat or the archive button to hide an idle chat. Open **Archived** to restore it. Archiving only changes the Quackie list. Codex keeps the conversation.
 

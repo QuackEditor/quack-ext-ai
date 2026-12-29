@@ -51,6 +51,15 @@ function resize() {
   button("send").disabled = state?.status !== "ready" || !input.value.trim() || !!pending
 }
 
+function closeChat(target: number) {
+  const draft = target === state?.key ? input.value : drafts.get(target)?.value
+  post({ type: "close", target, draft: !!draft })
+}
+
+button("close").onclick = () => {
+  if (state) closeChat(state.key)
+}
+
 window.quack.onMessage(s => {
   const switched = state?.key !== s.key
   const bottom = main.scrollHeight - main.clientHeight - main.scrollTop < 50
@@ -74,7 +83,9 @@ window.quack.onMessage(s => {
     }
     selectSession(s.key)
   }
-  updateHistory(s)
+  for (const key of drafts.keys()) if (!s.openKeys.includes(key)) drafts.delete(key)
+  button("close").hidden = !s.closable
+  updateHistory(s, closeChat)
   const follow = switched ? top === undefined : bottom || s.sent !== sent
   if (pending && (s.sent !== sent || s.error)) {
     if (s.sent !== sent && input.value === pending) input.value = ""
