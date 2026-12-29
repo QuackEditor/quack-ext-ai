@@ -17,7 +17,7 @@ async function startChat() {
   await page.output({ id: 1, result: { userAgent: "test" } })
   assert.equal(page.input.slice(1), [
     { method: "initialized" },
-    { method: "thread/start", id: 2, params: { approvalsReviewer: "user", approvalPolicy: "on-request", sandbox: "read-only", ephemeral: true } },
+    { method: "thread/start", id: 2, params: { approvalsReviewer: "user", approvalPolicy: "on-request", sandbox: "read-only", ephemeral: false } },
   ])
   await page.output({ id: 2, result: { thread: { id: "thread" }, model: "test", cwd: "/work/demo", sandbox: { type: "readOnly" } } })
   assert.equal(page.input[3], { id: 3, method: "model/list", params: {} })
@@ -183,8 +183,8 @@ test("favorite pairs and last choice survive a new thread and reopening chat", a
   await page.postMessage({ type: "choose", ...low })
   await page.postMessage({ type: "favorite", ...low })
   await page.postMessage({ type: "new" })
-  await page.output({ id: 5, result: { thread: { id: "another" }, model: "other", sandbox: { type: "readOnly" } } })
-  await page.output({ id: 6, result: catalog })
+  await page.output({ id: 4, result: { thread: { id: "another" }, model: "other", sandbox: { type: "readOnly" } } })
+  await page.output({ id: 5, result: catalog })
   const next = await snapshot(page)
   assert.equal(next.model, "test")
   assert.equal(next.effort, "low")
@@ -200,8 +200,9 @@ test("favorite pairs and last choice survive a new thread and reopening chat", a
     ...readOnly, threadId: "thread", ...low, input: [{ type: "text", text: "Next", text_elements: [] }],
   } })
   reopened.close()
-  const changed = await startChat()
-  await changed.output({ id: 3, result: { data: [{ model: "test", defaultReasoningEffort: "medium",
+  const changed = await resumeChat("thread")
+  await changed.output({ id: 3, result: { data: [] } })
+  await changed.output({ id: 4, result: { data: [{ model: "test", defaultReasoningEffort: "medium",
     supportedReasoningEfforts: [{ reasoningEffort: "medium" }] }] } })
   const fallback = await snapshot(changed)
   assert.equal(fallback.status, "ready")
@@ -216,8 +217,9 @@ test("using the initial model remembers it even without opening the picker", asy
   await page.postMessage({ type: "send", text: "Hello" })
   await snapshot(page)
   page.close()
-  const reopened = await startChat()
-  await reopened.output({ id: 3, result: { data: [{ ...catalog.data[0], defaultReasoningEffort: "low" }] } })
+  const reopened = await resumeChat("thread")
+  await reopened.output({ id: 3, result: { data: [] } })
+  await reopened.output({ id: 4, result: { data: [{ ...catalog.data[0], defaultReasoningEffort: "low" }] } })
   assert.equal((await snapshot(reopened)).effort, "medium")
 })
 
@@ -275,4 +277,117 @@ test("command groups track parallel completions, messages and interruptions", as
   const lines = (await snapshot(page)).lines
   assert.equal(lines.map(line => line.role === "command" ? [line.group, line.status] : line.text),
     ["Check", [1, "declined"], [1, "completed"], [1, "failed"], "Next step", [2, "stopped"], "Stopped"])
+})
+
+async function resumeChat(threadId: string) {
+  await run("chat")
+  const page = editor.webView("chat")!
+  await page.output({ id: 1, result: {} })
+  assert.equal(page.input[2], { method: "thread/resume", id: 2, params: {
+    threadId, excludeTurns: true, approvalsReviewer: "user", approvalPolicy: "on-request", sandbox: "read-only",
+  } })
+  await page.output({ id: 2, result: { thread: { id: threadId }, model: "test", cwd: "/work/demo", sandbox: { type: "readOnly" } } })
+  assert.equal(page.input[3], { method: "thread/turns/list", id: 3, params: {
+    threadId, sortDirection: "desc", limit: 6, itemsView: "summary",
+  } })
+  return page
+}
+
+test("parallel turns route out-of-order replies, approvals, interrupts and unread state by chat", async () => {
+  const page = await startChat()
+  await page.postMessage({ type: "permission", mode: "ask" })
+  await page.postMessage({ type: "send", text: "First" })
+  const first = (await snapshot(page)).key
+  await page.postMessage({ type: "new" })
+  await page.output({ id: 5, result: { thread: { id: "second" }, sandbox: { type: "readOnly" } } })
+  const second = (await snapshot(page)).key
+  await page.postMessage({ type: "send", key: first, text: "Stale action" })
+  await page.postMessage({ type: "send", key: second, text: "Second" })
+  assert.equal(page.input.length, 8)
+  await page.output({ id: 7, result: { turn: { id: "b" } } })
+  await page.output({ id: 4, result: { turn: { id: "a" } } })
+  await page.output({ method: "item/agentMessage/delta", params: {
+    threadId: "thread", turnId: "a", itemId: "answer", delta: "Background" } })
+  await page.output({ method: "item/commandExecution/requestApproval", id: 123,
+    params: { threadId: "thread", turnId: "a", command: "git status" } })
+  const active = await snapshot(page)
+  assert.equal(active.lines, [{ role: "you", text: "Second" }])
+  assert.equal([active.permission, active.running, active.waiting, active.approval], ["read", 2, 1, null])
+  await page.postMessage({ type: "decide", id: 123, allow: true })
+  assert.equal(page.input.length, 8)
+  await page.postMessage({ type: "switch", target: first })
+  const restored = await snapshot(page)
+  assert.equal([restored.lines.at(-1)?.text, restored.approval?.id, restored.permission], ["Background", 123, "ask"])
+  await page.postMessage({ type: "decide", id: 123, allow: false })
+  assert.equal(page.input.at(-1), { id: 123, result: { decision: "decline" } })
+  await page.postMessage({ type: "stop" })
+  assert.equal(page.input.at(-1), { method: "turn/interrupt", id: 8, params: { threadId: "thread", turnId: "a" } })
+  await page.output({ method: "turn/completed", params: { threadId: "second", turn: { id: "b", status: "completed" } } })
+  assert.equal((await snapshot(page)).unread, 1)
+  await page.postMessage({ type: "switch", target: second })
+  assert.equal((await snapshot(page)).unread, 0)
+})
+
+test("reopen the last selected thread, load earlier messages and continue read-only", async () => {
+  const page = await startChat()
+  await page.postMessage({ type: "permission", mode: "ask" })
+  await page.postMessage({ type: "send", text: "Original" })
+  await page.output({ method: "turn/completed", params: { threadId: "thread", turn: { id: "a", status: "completed" } } })
+  const first = (await snapshot(page)).key
+  editor.answer("Project review")
+  await page.postMessage({ type: "rename", target: first })
+  await page.postMessage({ type: "new" })
+  await page.output({ id: 5, result: { thread: { id: "second" }, sandbox: { type: "readOnly" } } })
+  await page.postMessage({ type: "send", text: "Another" })
+  await page.postMessage({ type: "switch", target: first })
+  page.close()
+  const reopened = await resumeChat("thread")
+  await reopened.output({ id: 3, result: { data: [{ items: [
+    { type: "userMessage", content: [{ type: "text", text: "Original\n\nSelected text:\nsecret" }] },
+    { type: "agentMessage", text: "Reply" },
+  ] }], nextCursor: "earlier" } })
+  const state = await snapshot(reopened)
+  assert.equal(state.title, "Project review")
+  assert.equal(state.sessions.length, 2)
+  assert.equal(state.lines.map(line => line.text), ["Original\n\n↳ Selection · 6 chars", "Reply"])
+  await reopened.postMessage({ type: "older" })
+  await reopened.output({ id: 5, result: { data: [{ items: [{ type: "agentMessage", text: "Past" }] }] } })
+  assert.equal((await snapshot(reopened)).lines[0]?.text, "Past")
+  await reopened.postMessage({ type: "send", text: "Continue" })
+  assert.equal(reopened.input.at(-1), { method: "turn/start", id: 6, params: {
+    ...readOnly, threadId: "thread", input: [{ type: "text", text: "Continue", text_elements: [] }],
+  } })
+  const other = state.sessions.find(e => e.key !== state.key)!
+  await reopened.postMessage({ type: "archive", target: other.key })
+  await reopened.postMessage({ type: "search", query: "ANOTH", archived: true, offset: 0 })
+  assert.equal((await snapshot(reopened)).sessions.map(e => e.title), ["Another"])
+  await reopened.postMessage({ type: "switch", target: other.key })
+  await reopened.output({ id: 7, error: { message: "Thread unavailable" } })
+  assert.equal((await snapshot(reopened)).status, "offline")
+  await reopened.postMessage({ type: "switch", target: state.key })
+  assert.equal((await snapshot(reopened)).status, "working")
+})
+
+test("archived chats survive restart and a mismatched resume cannot receive prompts", async () => {
+  const page = await startChat()
+  await page.postMessage({ type: "send", text: "Archived conversation" })
+  const key = (await snapshot(page)).key
+  await page.postMessage({ type: "archive", target: key })
+  assert.equal((await snapshot(page)).running, 1)
+  await page.output({ method: "turn/completed", params: { threadId: "thread", turn: { id: "a", status: "completed" } } })
+  await page.postMessage({ type: "archive", target: key })
+  page.close()
+
+  await run("chat")
+  const reopened = editor.webView("chat")!
+  await reopened.output({ id: 1, result: {} })
+  await reopened.output({ id: 2, result: { thread: { id: "fresh" }, sandbox: { type: "readOnly" } } })
+  await reopened.postMessage({ type: "search", query: "", archived: true, offset: 0 })
+  const archived = (await snapshot(reopened)).sessions
+  assert.equal(archived.map(e => e.title), ["Archived conversation"])
+  await reopened.postMessage({ type: "switch", target: archived[0]!.key })
+  await reopened.output({ id: 4, result: { thread: { id: "fresh" }, sandbox: { type: "readOnly" } } })
+  assert.equal((await snapshot(reopened)).status, "offline")
+  await reopened.postMessage({ type: "send", text: "Should not leave the editor" })
+  assert.equal(reopened.input.length, 5)
 })

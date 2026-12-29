@@ -1,66 +1,49 @@
-import { projectLink } from "./link"
 import { storage, type CommandContext, type Json, type WebProcess, type WebView } from "quack"
-import { supports, type Approval, type CommandLine, type Favorite, type Line, type Permission, type State } from "./shared"
+import { Session, fields, text, type Fields } from "./session"
+import { pageSize, type Favorite, type SessionRow, type State } from "./shared"
 
-type Fields = { readonly [key: string]: Json }
-function fields(value?: Json): Fields {
-  return value && typeof value === "object" && !Array.isArray(value) ? value as Fields : {}
+type Entry = {
+  key: number
+  thread: string
+  title: string
+  updated: number
+  archived: boolean
+  unread: boolean
+  live?: Session
 }
-function text(value?: Json): string { return typeof value === "string" ? value : "" }
+const indexKey = "chat.sessions"
 
-async function loadFavorites(): Promise<Favorite[]> {
-  const values = await storage.get("chat.favorites")
-  if (!Array.isArray(values)) return []
-  return values.flatMap(value => {
-    const { model, effort } = fields(value)
-    return typeof model === "string" && typeof effort === "string" ? [{ model, effort }] : []
-  })
-}
 
-// Codex carries overrides into later turns. Always send all three settings,
-// including when the user returns to read-only after granting more access.
-function permissions(mode: Permission) {
-  return {
-    approvalPolicy: mode === "full" ? "never" : "on-request",
-    approvalsReviewer: mode === "auto" ? "auto_review" : "user",
-    sandboxPolicy: { type: mode === "full" ? "dangerFullAccess" : mode === "read" ? "readOnly" : "workspaceWrite" },
-  }
-}
-
-const list = "model/list"
-const initialize = "initialize", start = "thread/start", send = "turn/start", stop = "turn/interrupt"
-
-// The web page only sees presentation state and can request specific actions.
-// App-server IDs, the actual selection and the RPC connection stay in this VM.
+// Only opaque local keys cross the WebView boundary. Thread IDs come from
+// Codex or this project's index, never from a page action.
 export class Chat {
-  private state: State = {
-    permission: "read", status: "connecting", models: [], favorites: [], model: "", effort: "", cwd: "", error: "", lines: [], attachment: "",
-    approval: null, sent: 0,
-  }
+  private entries = new Map<number, Entry>()
+  private threads = new Map<string, Session>()
+  private restored = false
+  private picker?: ReturnType<Chat["summaries"]>
+  private active: Entry
+  private serial = 0
   private process?: WebProcess
+  private connected = false
   private next = 0
-  private requests = new Map<number, string>()
-  private thread = ""
-  private override = false
-  private turn = ""
-  private selection = ""
-  private answers = new Map<string, Line>()
-  private approvals: Approval[] = []
-  private group = 0
-  private commands = new Map<string, CommandLine>()
-  private patches = new Map<string, string>()
+  private requests = new Map<number, { method: string, session: Session }>()
   private timer?: number
   private posting = false
   private dirty = false
   private closed = false
-
-  private last?: Favorite
-  private restoring?: number
-  private saving: Promise<void>
+  favorites: Favorite[] = []
+  last?: Favorite
+  saving: Promise<void>
+  private writes = Promise.resolve()
+  private storageError = ""
+  private query = ""
+  private archived = false
+  private offset = 0
 
   constructor(private view: WebView) {
+    this.active = this.create()
     this.saving = Promise.all([
-      loadFavorites().then(pairs => { this.state.favorites = pairs }),
+      this.loadFavorites().then(pairs => { this.favorites = pairs }),
       storage.get("chat.lastModel").then(value => {
         const { model, effort } = fields(value)
         if (typeof model === "string" && typeof effort === "string") this.last = { model, effort }
@@ -68,42 +51,109 @@ export class Chat {
     ]).then(() => {}).catch(() => {})
   }
 
-  private toggleFavorite(model: string, effort: string) {
-    // Read before changing so another project's saved pairs are preserved.
-    this.saving = this.saving.then(async () => {
-      const pairs = await loadFavorites()
-      const index = pairs.findIndex(pair => pair.model === model && pair.effort === effort)
-      if (index < 0) pairs.push({ model, effort })
-      else pairs.splice(index, 1)
-      await storage.set("chat.favorites", pairs)
-      this.state.favorites = pairs
-    }).catch(() => { this.state.error = "Could not save model favorites." })
-    return this.saving
+  private create(thread = "", title = "", updated = Date.now(), archived = false, unread = false) {
+    const entry: Entry = { key: ++this.serial, thread, title, updated, archived, unread }
+    this.entries.set(entry.key, entry)
+    return entry
   }
 
-  private remember(pair: Favorite) {
-    this.last = pair
-    this.saving = this.saving.then(() => storage.set("chat.lastModel", pair))
-      .catch(() => { this.state.error = "Could not save model preference." })
-    return this.saving
+  private async restore() {
+    const index = fields(await storage.project.get(indexKey))
+    if (!Array.isArray(index.entries)) return
+    const seen = new Set<string>()
+    for (const raw of index.entries) {
+      const { thread, title, updated, archived, unread } = fields(raw)
+      if (typeof thread !== "string" || !thread || seen.has(thread) || !text(title) || typeof updated !== "number") continue
+      seen.add(thread)
+      const entry = this.create(thread, text(title).slice(0, 100), updated, archived === true, unread === true)
+      if (thread === index.selected && !entry.archived) {
+        this.entries.delete(this.active.key)
+        this.active = entry
+        entry.unread = false
+      }
+    }
   }
 
-  private finishRestore() {
-    clearTimeout(this.restoring)
-    this.restoring = undefined
-    if (this.thread && this.state.status === "connecting") this.state.status = "ready"
+  // Serialize writes so a slow checkpoint cannot revert a later switch.
+  private save() {
+    this.writes = this.writes.then(async () => {
+      const entries = Array.from(this.entries.values()).filter(e => e.title && e.thread)
+        .map(({ thread, title, updated, archived, unread }) => ({ thread, title, updated, archived, unread }))
+      await storage.project.set(indexKey, { selected: this.active.title ? this.active.thread : "", entries })
+      if (this.storageError) {
+        this.storageError = ""
+        this.refresh()
+      }
+    }).catch(() => {
+      this.storageError = "Could not save chat history for this project."
+      this.refresh()
+    })
+    return this.writes
+  }
+
+  async changed(session: Session, prompt?: string) {
+    const entry = this.entries.get(session.key)
+    if (!entry || entry.live !== session) return
+    if (prompt && !entry.title) entry.title = prompt.replace(/\s+/g, " ").slice(0, 100)
+    entry.updated = Date.now()
+    entry.unread = !prompt && entry !== this.active
     this.refresh()
+    await this.save()
+  }
+
+  async loadFavorites(): Promise<Favorite[]> {
+    const values = await storage.get("chat.favorites")
+    if (!Array.isArray(values)) return []
+    return values.flatMap(value => {
+      const { model, effort } = fields(value)
+      return typeof model === "string" && typeof effort === "string" ? [{ model, effort }] : []
+    })
   }
 
   dispose() {
-    clearTimeout(this.restoring)
     this.closed = true
     clearTimeout(this.timer)
+    for (const entry of this.entries.values()) entry.live?.dispose()
+  }
+
+  private summaries() {
+    const rows: SessionRow[] = []
+    let running = 0, waiting = 0, unread = 0
+    for (const e of this.entries.values()) {
+      if (e.live?.busy) running++
+      if (e.live?.approval) waiting++
+      if (e.unread) unread++
+      const title = e.title || "New chat"
+      if (e.archived !== this.archived || !title.toLowerCase().includes(this.query)) continue
+      rows.push({ saved: !!e.title, key: e.key, title, updated: e.updated, unread: e.unread, archived: e.archived,
+        status: e.live?.approval ? "approval" : e.live?.busy ? "working" : e.live?.state.error ? "failed" : "idle" })
+    }
+    const priority = { approval: 2, working: 1, failed: 0, idle: 0 }
+    rows.sort((a, b) => priority[b.status] - priority[a.status] || b.updated - a.updated || b.key - a.key)
+    if (this.offset >= rows.length) this.offset = 0
+    return { running, waiting, unread, sessions: rows.slice(this.offset, this.offset + pageSize),
+      offset: this.offset, more: rows.length > this.offset + pageSize }
+  }
+
+  private snapshot(): State {
+    const current = this.active.live!
+    this.picker ??= this.summaries()
+    return { ...current.state, ...this.picker, favorites: this.favorites, approval: current.approval,
+      error: current.state.error || this.storageError, connected: this.connected,
+      key: this.active.key, title: this.active.title, older: !!current.cursor, loading: current.loading }
+  }
+
+  selected(session: Session) {
+    return !this.closed && this.active.live === session
   }
 
   // Coalesce bursts of deltas and keep at most one snapshot in transit.
-  refresh() {
-    if (this.closed) return
+  refresh(contentOnly?: Session) {
+    // Background deltas only mutate their session. Approval, completion and
+    // other picker changes invalidate the cached list even for a hidden chat.
+    if (contentOnly && !this.selected(contentOnly)) return
+    if (!contentOnly) this.picker = undefined
+    if (this.closed || !this.active.live) return
     this.dirty = true
     if (this.timer !== undefined || this.posting) return
     this.timer = setTimeout(async () => {
@@ -111,328 +161,161 @@ export class Chat {
       this.dirty = false
       this.posting = true
       try {
-        this.state.approval = this.approvals[0] ?? null
-        await this.view.postMessage(this.state)
+        await this.view.postMessage(this.snapshot())
       } catch {
         // A recovering renderer requests a fresh snapshot in onOpen.
       } finally {
         this.posting = false
-        if (this.dirty) this.refresh()
+        if (this.dirty) this.refresh(this.active.live)
       }
     }, 40)
   }
 
-  private line(line: Line) {
-    this.state.lines.push(line)
-    this.trim()
-    this.refresh()
-  }
-
-  private trim() {
-    const lines = this.state.lines
-    let size = 0
-    for (let i = lines.length - 1; i >= 0; i--) {
-      const line = lines[i]!
-      if (line.text.length > 24000) line.text = "… " + line.text.slice(-23990)
-      size += line.text.length
-      if (size > 32000 || lines.length - i > 100) {
-        lines.splice(0, i + 1)
-        break
-      }
-    }
-  }
-
-  private command(item: Fields, completed: boolean) {
-    const id = text(item.id)
-    if (!id) return
-    let line = this.commands.get(id)
-    if (!line) {
-      const previous = this.state.lines.at(-1)
-      const group = previous?.role === "command" ? previous.group : ++this.group
-      const command = text(item.command)
-      line = { role: "command", group, status: "running",
-        text: command.length > 2000 ? command.slice(0, 1999) + "…" : command }
-      this.line(line)
-      this.commands.set(id, line)
-    }
-    if (!completed) return
-    this.commands.delete(id)
-    if (typeof item.exitCode === "number") line.exitCode = item.exitCode
-    line.status = item.status === "declined" ? "declined" :
-      item.status === "failed" || line.exitCode ? "failed" : "completed"
-  }
-
-  private resetTurn() {
-    for (const command of this.commands.values()) command.status = "stopped"
-    this.commands.clear()
-    this.turn = ""
-    this.answers.clear()
-    this.patches.clear()
-    this.approvals = []
-    this.state.status = this.thread ? "ready" : "offline"
-  }
-
-  private disconnected(reason: string) {
-    clearTimeout(this.restoring)
-    this.restoring = undefined
-    this.process = undefined
-    this.requests.clear()
-    this.thread = ""
-    this.resetTurn()
-    this.state.error = reason.slice(0, 1000)
-    this.refresh()
-  }
-
   async connect() {
-    this.state.permission = "read"
-    this.state.status = "connecting"
-    this.state.error = ""
-    this.refresh()
     try {
+      if (!this.restored) {
+        await this.restore()
+        this.restored = true
+      }
+      const session = this.active.live ??= new Session(this, this.active.key)
+      session.state.status = "connecting"
+      session.state.error = ""
+      this.refresh()
       this.process = await this.view.startProcess("codex", {
         onMessage: message => this.receive(fields(message)),
         onExit: reason => this.disconnected(reason),
       })
-      await this.request(initialize, {
-        clientInfo: { name: "quackie", title: "Quackie", version: "0.3.0" },
-        capabilities: { experimentalApi: false },
-      })
+      await this.initialize(session)
     } catch (e) {
       this.disconnected(String(e))
     }
   }
 
-  private async request(method: string, params: Fields) {
-    const id = ++this.next
+  private initialize(session: Session) {
+    return this.request(session, "initialize", {
+      clientInfo: { name: "quackie", title: "Quackie", version: "0.3.0" },
+      capabilities: { experimentalApi: false },
+    })
+  }
+
+  private disconnected(reason: string) {
+    this.connected = false
+    this.process = undefined
+    this.requests.clear()
+    this.threads.clear()
+    this.active.live ??= new Session(this, this.active.key)
+    for (const entry of this.entries.values()) entry.live?.disconnected(reason)
+    this.refresh()
+  }
+
+  async write(value: Json) {
     if (!this.process) throw Error("Codex is disconnected")
-    this.requests.set(id, method)
+    await this.process.send(value)
+  }
+
+  async request(session: Session, method: string, params: Fields) {
+    const id = ++this.next
+    this.requests.set(id, { session, method })
     try {
-      await this.process.send({ method, params, id })
+      await this.write({ method, params, id })
     } catch (e) {
       this.requests.delete(id)
       throw e
     }
   }
 
-  private async newThread() {
-    for (const [id, op] of this.requests) if (op === list) this.requests.delete(id)
-    const previous = this.thread
-    this.thread = ""
-    this.resetTurn()
-    this.state.permission = "read"
-    this.state.status = "connecting"
-    this.state.error = ""
-    this.refresh()
-    if (previous) {
-      await this.process?.send({ method: "thread/unsubscribe", id: ++this.next, params: { threadId: previous } })
+  private async receive(m: Fields) {
+    const id = m.id
+    if (!m.method && typeof id === "number") {
+      const request = this.requests.get(id)
+      if (!request) return
+      this.requests.delete(id)
+      const { session, method } = request
+      if (method === "initialize") {
+        if (m.error) {
+          session.disconnected(text(fields(m.error).message) || "Codex initialization failed")
+          return
+        }
+        await this.write({ method: "initialized" })
+        this.connected = true
+        await this.open(this.active)
+        return
+      }
+      await session.receive(m, method)
+      return
     }
-    await this.request(start, { approvalsReviewer: "user", approvalPolicy: "on-request", sandbox: "read-only", ephemeral: true })
+    const thread = text(fields(m.params).threadId)
+    const session = this.threads.get(thread)
+    if (session) await session.receive(m)
+    else if (typeof id === "number" || typeof id === "string") {
+      await this.write(text(m.method).endsWith("/requestApproval") ? { id, result: { decision: "decline" } }
+        : { id, error: { code: -32601, message: "Unsupported request" } })
+    }
+  }
+
+  bind(session: Session, thread: string) {
+    const entry = this.entries.get(session.key)!
+    const owner = this.threads.get(thread)
+    if (!thread || (entry.title && entry.thread !== thread) || (owner && owner !== session)) {
+      throw Error("Unexpected Codex thread")
+    }
+    this.threads.set(thread, session)
+    entry.thread = thread
+  }
+
+  private async open(entry: Entry) {
+    const session = entry.live ??= new Session(this, entry.key)
+    try {
+      await session.open(entry.title ? entry.thread : "")
+    } catch (e) {
+      session.disconnected(String(e))
+    }
+  }
+
+  private async select(entry: Entry) {
+    this.active = entry
+    entry.unread = entry.archived = false
+    if (!entry.live || entry.live.state.status === "offline") await this.open(entry)
+    this.refresh()
+    await this.save()
   }
 
   async act(ctx: CommandContext, action: Json) {
     const a = fields(action)
-    const s = this.state
-    try {
-      if (a.type === "open") {
-        const target = projectLink(text(a.href), s.cwd)
-        if (!target) return
-        await ctx.open(target.path, target.position)
-      } else if (a.type === "retry" && s.status === "offline") {
-        if (this.process) await this.newThread()
-        else await this.connect()
-      } else if (a.type === "stop" && s.status === "working") {
-        s.status = "stopping"
-        if (this.turn) await this.interrupt()
-      } else if (a.type === "decide" && this.approvals.length && a.id === this.approvals[0]!.id && typeof a.allow === "boolean") {
-        const { id } = this.approvals.shift()!
-        await this.process?.send({ id, result: { decision: a.allow ? "accept" : "decline" } })
-      } else if (a.type === "clear") {
-        this.selection = s.attachment = ""
-      } else if ((a.type === "choose" || a.type === "favorite") && this.thread) {
-        const model = s.models.find(m => m.id === a.model)
-        if (!model || typeof a.effort !== "string") return
-        if (!supports(model, a.effort)) return
-        if (a.type === "favorite") await this.toggleFavorite(model.id, a.effort)
-        else {
-          s.model = model.id
-          s.effort = a.effort
-          this.override = true
-          await this.remember({ model: model.id, effort: a.effort })
-        }
-      } else if (s.status === "ready") {
-        s.error = ""
-        if (a.type === "permission") {
-          const mode = a.mode
-          if (mode !== "read" && mode !== "ask" && mode !== "auto" && mode !== "full") return
-          if (mode === "full" && s.permission !== "full") {
-            const thread = this.thread
-            const confirmed = await ctx.pick([
-              { label: "Cancel", value: false },
-              { label: "Allow full access for this chat", value: true },
-            ], { title: "Allow commands, file changes anywhere and internet access without approval?" })
-            if (!confirmed || this.closed || thread !== this.thread || s.status !== "ready") return
-          }
-          s.permission = mode
-        } else if (a.type === "new") {
-          await this.newThread()
-        } else if (a.type === "attach") {
-          const content = (await ctx.readSelections().catch(() => [])).filter(Boolean).join("\n")
-          if (!content) throw Error("Select text in the editor with Quackie docked on the right.")
-          if (content.length > 24000) throw Error("Select up to 24,000 characters.")
-          this.selection = content
-          s.attachment = "Selection · " + content.length + " chars"
-        } else if (a.type === "send" && text(a.text).trim()) {
-          const prompt = text(a.text).trim()
-          if (prompt.length > 12000) throw Error("Send up to 12,000 characters.")
-          const input = this.selection ? prompt + "\n\nSelected text:\n" + this.selection : prompt
-          s.status = "working"
-          const params: Record<string, Json> = { ...permissions(s.permission), threadId: this.thread, input: [{ type: "text", text: input, text_elements: [] }] }
-          if (this.override) {
-            params.model = s.model
-            if (s.effort) params.effort = s.effort
-          }
-          await this.request(send, params)
-          if (!this.last && s.models.some(m => m.id === s.model && supports(m, s.effort))) {
-            void this.remember({ model: s.model, effort: s.effort })
-          }
-          this.line({ role: "you", text: prompt + (s.attachment ? "\n\n↳ " + s.attachment : "") })
-          s.sent++
-          this.selection = s.attachment = ""
-        }
+    const current = this.active.live
+    if (!current || (a.key !== undefined && a.key !== this.active.key)) return
+    if (a.type === "retry" && current.state.status === "offline") {
+      if (this.connected) await this.open(this.active)
+      else if (this.process) {
+        current.state.status = "connecting"
+        await this.initialize(current)
+      } else await this.connect()
+    } else if (a.type === "search") {
+      this.query = text(a.query).trim().toLowerCase().slice(0, 100)
+      this.archived = a.archived === true
+      this.offset = typeof a.offset === "number" && Number.isSafeInteger(a.offset) && a.offset >= 0 ? a.offset : 0
+    } else if (!this.connected) return
+    else if (a.type === "new") {
+      await this.select(this.create())
+    } else if (typeof a.target === "number") {
+      const entry = this.entries.get(a.target)
+      if (!entry) return
+      if (a.type === "switch") await this.select(entry)
+      else if (a.type === "rename" && entry.title) {
+        const title = (await ctx.prompt({ title: "Rename chat", value: entry.title }))?.trim()
+        if (!title) return
+        entry.title = title.slice(0, 100)
+        await this.save()
+      } else if (a.type === "archive" && !entry.live?.busy && entry.title) {
+        entry.archived = !entry.archived
+        if (entry.live) entry.live.state.permission = "read"
+        entry.unread = false
+        if (entry === this.active) {
+          const next = Array.from(this.entries.values()).filter(e => !e.archived).sort((a, b) => b.updated - a.updated)[0]
+          await this.select(next ?? this.create())
+        } else await this.save()
       }
-    } catch (e) {
-      s.error = e instanceof Error ? e.message : String(e)
-      if (s.status === "connecting") s.status = "offline"
-      if (a.type === "send" || a.type === "stop") s.status = this.turn ? "working" : "ready"
-    }
+    } else await current.act(ctx, action)
     this.refresh()
-  }
-
-  private interrupt() {
-    return this.request(stop, { threadId: this.thread, turnId: this.turn })
-  }
-
-  private async receive(m: Fields) {
-    const s = this.state
-    const method = text(m.method)
-    const p = fields(m.params)
-    const id = m.id
-    if (!method && typeof id === "number") {
-      const op = this.requests.get(id)
-      if (!op) return
-      this.requests.delete(id)
-      const r = fields(m.result)
-      if (op === list) {
-        // Model discovery is optional. A failed or late reply must never reset a turn.
-        if (Array.isArray(r.data)) {
-          for (const entry of r.data) {
-            const item = fields(entry)
-            const id = text(item.model)
-            if (!id || item.hidden || s.models.some(m => m.id === id)) continue
-            const efforts = Array.isArray(item.supportedReasoningEfforts)
-              ? item.supportedReasoningEfforts.map(e => text(fields(e).reasoningEffort)).filter(Boolean) : []
-            const preferred = text(item.defaultReasoningEffort)
-            const defaultEffort = efforts.includes(preferred) ? preferred : efforts[0] || ""
-            s.models.push({ id, name: text(item.displayName) || id, efforts, defaultEffort, isDefault: item.isDefault === true })
-            if (id === s.model && !efforts.includes(s.effort)) s.effort = defaultEffort
-          }
-        }
-        const last = this.last
-        if (this.restoring !== undefined && last && !this.override &&
-            s.models.some(model => model.id === last.model && supports(model, last.effort))) {
-          s.model = last.model
-          s.effort = last.effort
-          this.override = true
-          this.finishRestore()
-        }
-        if (text(r.nextCursor) && s.models.length < 100) {
-          await this.request(list, { cursor: text(r.nextCursor) }).catch(() => this.finishRestore())
-        } else if (this.restoring !== undefined) this.finishRestore()
-      } else if (m.error) {
-        s.error = (text(fields(m.error).message) || "Codex request failed").slice(0, 1000)
-        if (op === stop) s.status = "working"
-        else this.resetTurn()
-      } else if (op === initialize) {
-        await this.process?.send({ method: "initialized" })
-        await this.newThread()
-      } else if (op === start) {
-        this.thread = text(fields(r.thread).id)
-        if (!this.thread) throw Error("Codex returned no thread")
-        if (fields(r.sandbox).type !== "readOnly") throw Error("Codex did not confirm the read-only sandbox")
-        s.cwd = text(r.cwd)
-        s.model = text(r.model).slice(0, 100)
-        s.effort = text(r.reasoningEffort)
-        s.models = []
-        this.override = false
-        s.lines = []
-        this.selection = s.attachment = ""
-        await this.saving
-        this.resetTurn()
-        // Check a saved choice before the first prompt, without depending on model/list forever.
-        if (this.last) {
-          s.status = "connecting"
-          this.restoring = setTimeout(() => this.finishRestore(), 2000)
-        }
-        await this.request(list, {}).catch(() => this.finishRestore())
-      } else if (op === send && !this.turn && s.status !== "ready") {
-        await this.started(text(fields(r.turn).id))
-      }
-    } else if (typeof id === "number" || typeof id === "string") {
-      if (method === "item/commandExecution/requestApproval" || method === "item/fileChange/requestApproval") {
-        const command = method.startsWith("item/command")
-        const action = command ? text(p.command) : this.patches.get(text(p.itemId))
-        const detail = [action, text(p.cwd), text(p.reason)].filter(Boolean).join("\n")
-        if (p.threadId !== this.thread || s.status !== "working" || this.approvals.length >= 8 ||
-            (this.turn && p.turnId !== this.turn) || !action || detail.length > 6000 || p.grantRoot) {
-          if (p.threadId === this.thread) this.line({ role: "tool", text: "Declined a request that could not be reviewed in full." })
-          await this.process?.send({ id, result: { decision: "decline" } })
-        } else {
-          this.approvals.push({ id, label: command ? "Allow this command?" : "Allow file changes?", detail })
-        }
-      } else {
-        await this.process?.send({ id, error: { code: -32601, message: "Unsupported request" } })
-      }
-    } else if (this.thread && p.threadId === this.thread) {
-      const item = fields(p.item)
-      const turn = fields(p.turn)
-      if (method === "turn/started" && !this.turn) {
-        await this.started(text(turn.id))
-      } else if (method === "turn/completed") {
-        if (this.turn && turn.id !== this.turn) return
-        if (turn.status === "failed") s.error = (text(fields(turn.error).message) || "Turn failed").slice(0, 1000)
-        if (turn.status === "interrupted") this.line({ role: "tool", text: "Stopped" })
-        this.resetTurn()
-      } else if (method === "error" && !p.willRetry) {
-        s.error = text(fields(p.error).message).slice(0, 1000)
-      } else if (method === "item/agentMessage/delta" || (method === "item/completed" && item.type === "agentMessage")) {
-        const key = text(p.itemId ?? item.id)
-        let line = this.answers.get(key)
-        if (!line) {
-          line = { role: "codex", text: "" }
-          this.answers.set(key, line)
-          this.line(line)
-        }
-        line.text = method === "item/completed" ? text(item.text) || line.text : line.text + text(p.delta)
-        this.trim()
-        if (method === "item/completed") this.answers.delete(key)
-      } else if (method === "item/started" && item.type === "fileChange" && Array.isArray(item.changes)) {
-        const changes = item.changes.map(fields)
-        const patch = changes.map(change => text(change.path) + "\n" + text(change.diff)).join("\n")
-        if (patch.length <= 6000 && this.patches.size < 16) this.patches.set(text(item.id), patch)
-        this.line({ role: "tool", text: "Proposed edits · " + changes.map(change => text(change.path)).join(", ").slice(0, 500) })
-      } else if ((method === "item/started" || method === "item/completed") && item.type === "commandExecution") {
-        if (s.status !== "working" && s.status !== "stopping") return
-        if (this.turn && p.turnId && p.turnId !== this.turn) return
-        this.command(item, method === "item/completed")
-      } else if (method === "serverRequest/resolved") {
-        this.approvals = this.approvals.filter(a => a.id !== p.requestId)
-      } else return
-    } else return
-    this.refresh()
-  }
-
-  private async started(turn: string) {
-    this.turn = turn
-    if (this.state.status === "stopping" && turn) await this.interrupt()
   }
 }

@@ -187,3 +187,26 @@ article.commands { color: var(--muted); white-space: normal; font-size: .95rem }
 @keyframes command-shine {
   to { background-position: 0 0 }
 }
+
+header { position: relative; gap: .45rem }
+#history { min-width: 0; padding-inline: 3px; color: var(--quack-foreground, inherit) }
+#chatTitle { text-overflow: ellipsis; white-space: nowrap; overflow: hidden }
+#activity { flex: none; font-size: .78rem; padding: 0 .45rem; color: var(--accent); background: var(--tint); border-radius: 1rem }
+#status { margin-left: auto; flex-shrink: 0; max-width: 40% }
+#sessions { position: absolute; z-index: 5; top: 3.2rem; left: var(--pad); width: min(30rem, 100% - 2 * var(--pad)); max-height: min(70vh, 36rem); display: flex; flex-direction: column; padding: .5rem; border: 1px solid var(--edge); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 26px #0004 }
+#filters, #pages, #results div { display: flex; align-items: center }
+#filters { gap: .5rem; padding-bottom: .45rem; border-bottom: 1px solid var(--edge) }
+#search { font: inherit; color: inherit; background: transparent; padding: .35rem; border: none; min-width: 0; flex: 1; outline-color: var(--accent) }
+#pages { justify-content: space-between }
+#results { overflow: auto; color: var(--muted); font-size: .9rem }
+#results strong { display: block; font-size: .78rem; padding: .65rem .5rem .25rem }
+#results div > button:first-child { flex: 1; min-width: 0; color: var(--quack-foreground, inherit) }
+#results span:first-child { width: .9rem; flex-shrink: 0; color: var(--accent); font-weight: bold }
+#results span:nth-child(2) { white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+#results time { margin-left: auto; color: var(--muted); font-size: .8rem }
+#results button[aria-current=true], #archived[aria-pressed=true] { background: var(--tint); color: var(--accent) }
+#results .working span:first-child { width: .85rem; height: .85rem; border: 2px solid var(--accent); border-right-color: transparent; border-radius: 50%; animation: spin 1s linear infinite }
+@keyframes spin { to { transform: rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) { #results .working span:first-child { animation: none } }
+#older { margin: .5rem auto; color: var(--accent) }
+@media (max-width: 440px) { #new span { display: none } }

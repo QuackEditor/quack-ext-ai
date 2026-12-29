@@ -28,7 +28,15 @@ Quackie renders Markdown as Codex replies. Click a file link to open it in a Qua
 
 ![Quackie chat with project and code review prompts](assets/quackie-chat.png)
 
-Use **Move to Tab** or **Dock Right** to move an active conversation, including its draft, attachments and pending approvals. Each position holds one WebView. **New chat** starts a fresh thread. Closing the view, reloading extensions or quitting Quack ends the session. Threads are ephemeral. The view keeps up to 100 entries within 32,000 characters.
+### Switch and resume chats
+
+Click **New chat** (+) while a reply is running to start another conversation. Click the chat title at the top left to switch between chats or search this project’s titles. Running chats appear first. **!** means a chat needs approval and **●** marks an unread reply. Stop and approval buttons apply to the displayed chat. Concurrent chats work in the same project folder and can edit the same files.
+
+Use the pencil to rename a chat or the archive button to hide an idle chat. Open **Archived** to restore it. Archiving only changes the Quackie list. Codex keeps the conversation.
+
+Switching chats, **Move to Tab** and **Dock Right** preserve drafts, attached selections and pending approvals. Closing the view, reloading extensions or quitting Quack stops running work and discards unsent drafts and attachments. Reopening chat resumes the last selected conversation in **Read-only** mode. Send a follow-up to continue. Earlier versions used temporary threads that cannot be recovered.
+
+Codex saves sent messages, including attached code, in its local history. Quackie stores thread IDs, titles (initially the first 100 characters of your prompt), activity times, unread and archive flags and the last selection in Quack’s project storage. The picker only lists chats started here. The view loads recent turns first. **Load earlier messages** adds older turns up to the display limit of 100 entries or 32,000 characters. History requires a Codex CLI with paginated threads (tested with 0.171.0).
 
 ### Chat access
 

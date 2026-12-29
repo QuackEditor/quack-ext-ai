@@ -1,3 +1,4 @@
+import { post } from "./bridge"
 import { supports, type Model, type State } from "../src/shared"
 
 const element = (id: string) => document.getElementById(id)!
@@ -73,10 +74,10 @@ function display(model: Model, effort: string) {
 function select(model: Model, effort: string) {
   display(model, effort)
   showModels(false)
-  window.quack.postMessage({ type: "choose", model: model.id, effort })
+  post({ type: "choose", model: model.id, effort })
 }
 
-star.onclick = () => window.quack.postMessage({ type: "favorite", model: current.id, effort: currentEffort })
+star.onclick = () => post({ type: "favorite", model: current.id, effort: currentEffort })
 toggle.onclick = () => show(!!options.hidden)
 choose.onclick = () => showModels(!!models.hidden)
 element("reset").onclick = () => select(current, current.defaultEffort)

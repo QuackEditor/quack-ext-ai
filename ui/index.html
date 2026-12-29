@@ -2,12 +2,26 @@
 <style>/* CSS */</style>
 <body>
 <header>
+  <button id="history" disabled aria-label="Chat history" aria-expanded="false" aria-controls="sessions">
+    <svg viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l3 2"/></svg>
+    <span id="chatTitle">Chats</span><span id="activity" hidden></span>
+    <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+  </button>
   <div id="status" role="status"><i></i><span>Connecting…</span></div>
   <button id="new" disabled title="Start a new chat" aria-label="New chat">
-    <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New chat
+    <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>New chat</span>
   </button>
 </header>
+<section id="sessions" hidden aria-label="Project chats">
+  <div id="filters">
+    <input id="search" type="search" placeholder="Search chats…" aria-label="Search chat titles" maxlength="100">
+    <button id="archived" aria-pressed="false">Archived</button>
+  </div>
+  <div id="results"></div>
+  <div id="pages" hidden><button id="back">Previous</button><button id="next">Next</button></div>
+</section>
 <main>
+  <button id="older" hidden>Load earlier messages</button>
   <section id="welcome">
     <img class="symbol" src="QUACKIE_ICON" alt="">
     <h1>Hi, I’m Quackie!</h1>

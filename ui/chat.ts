@@ -1,16 +1,9 @@
 import { conversation, renderCommands } from "./commands"
 import { updatePicker } from "./picker"
 import { renderMarkdown } from "./markdown"
-import type { State, Action, Permission } from "../src/shared"
-
-declare global {
-  interface Window {
-    quack: {
-      onMessage(fn: (message: State) => void): void
-      postMessage(action: Action): void
-    }
-  }
-}
+import type { State, Permission } from "../src/shared"
+import { post, selectSession } from "./bridge"
+import { updateHistory } from "./history"
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
 const button = (id: string) => $<HTMLButtonElement>("#" + id)
@@ -19,6 +12,7 @@ const main = $("main")
 const log = $("#lines")
 let state: State | undefined
 let pending = ""
+const drafts = new Map<number, { value: string, pending: string, sent: number, top?: number }>()
 let previous = conversation([])
 
 const access = $("#access")
@@ -36,7 +30,7 @@ for (const mode of modes) {
   mode.onclick = () => {
     showPermissions(false)
     permission.focus()
-    window.quack.postMessage({ type: "permission", mode: mode.value as Permission })
+    post({ type: "permission", mode: mode.value as Permission })
   }
 }
 access.onkeydown = event => {
@@ -58,12 +52,35 @@ function resize() {
 }
 
 window.quack.onMessage(s => {
-  const follow = main.scrollHeight - main.clientHeight - main.scrollTop < 50 || s.sent !== state?.sent
-  if (pending && (s.sent !== state?.sent || s.error)) {
-    if (s.sent !== state?.sent && input.value === pending) input.value = ""
+  const switched = state?.key !== s.key
+  const bottom = main.scrollHeight - main.clientHeight - main.scrollTop < 50
+  const height = main.scrollHeight
+  const loadingEarlier = !switched && state?.older && s.lines.length > state.lines.length &&
+    s.sent === state.sent && s.status === "ready" && state.status === "ready"
+  const scroll = main.scrollTop
+  let sent = state?.sent
+  let top: number | undefined
+  if (switched) {
+    if (state) {
+      drafts.set(state.key, { value: input.value, pending, sent: state.sent, top: bottom ? undefined : main.scrollTop })
+      const saved = drafts.get(s.key)
+      input.value = saved?.value ?? ""
+      pending = saved?.pending ?? ""
+      sent = saved?.sent
+      top = saved?.top
+      showPermissions(false)
+      log.replaceChildren()
+      previous = []
+    }
+    selectSession(s.key)
+  }
+  updateHistory(s)
+  const follow = switched ? top === undefined : bottom || s.sent !== sent
+  if (pending && (s.sent !== sent || s.error)) {
+    if (s.sent !== sent && input.value === pending) input.value = ""
     pending = ""
   }
-  if (s.status !== state?.status || s.model !== state?.model || s.effort !== state?.effort ||
+  if (switched || s.status !== state?.status || s.model !== state?.model || s.effort !== state?.effort ||
       s.models.length !== state?.models.length || s.favorites.length !== state?.favorites.length ||
       s.favorites.some((p, i) => p.model !== state?.favorites[i]?.model || p.effort !== state?.favorites[i]?.effort)) updatePicker(s)
   permission.disabled = s.status !== "ready"
@@ -115,7 +132,10 @@ window.quack.onMessage(s => {
   $("#error").hidden = !s.error
   $("#error span").textContent = s.error
   button("retry").hidden = s.status !== "offline"
-  button("new").disabled = button("attach").disabled = s.status !== "ready"
+  button("new").disabled = !s.connected
+  button("attach").disabled = s.status !== "ready"
+  button("older").hidden = !s.older
+  button("older").disabled = s.loading || s.status !== "ready"
   button("clear").hidden = !s.attachment
   button("clear").textContent = s.attachment + "  ×"
   button("send").hidden = s.status === "working" || s.status === "stopping"
@@ -123,18 +143,21 @@ window.quack.onMessage(s => {
   button("stop").disabled = s.status === "stopping"
   state = s
   resize()
-  if (follow) main.scrollTop = main.scrollHeight
+  if (loadingEarlier) main.scrollTop = scroll + main.scrollHeight - height
+  else if (follow) main.scrollTop = main.scrollHeight
+  else if (top !== undefined) main.scrollTop = top
 })
 
+button("older").onclick = () => post({ type: "older" })
 for (const type of ["new", "stop", "retry", "attach", "clear"] as const) {
   button(type).onclick = () => {
-    window.quack.postMessage({ type })
+    post({ type })
     input.focus()
   }
 }
 for (const id of ["allow", "decline"]) {
   button(id).onclick = () => {
-    if (state?.approval) window.quack.postMessage({ type: "decide", id: state.approval.id, allow: id === "allow" })
+    if (state?.approval) post({ type: "decide", id: state.approval.id, allow: id === "allow" })
   }
 }
 for (const idea of document.querySelectorAll<HTMLButtonElement>("#ideas button")) {
@@ -156,7 +179,7 @@ input.form!.onsubmit = e => {
   e.preventDefault()
   if (button("send").disabled) return
   try {
-    window.quack.postMessage({ type: "send", text: input.value })
+    post({ type: "send", text: input.value })
     pending = input.value
     resize()
     input.focus()

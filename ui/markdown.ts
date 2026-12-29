@@ -1,3 +1,4 @@
+import { post } from "./bridge"
 import { Lexer, type Token, type MarkedToken } from "marked"
 import { projectLink } from "../src/link"
 
@@ -69,7 +70,7 @@ function draw(parent: HTMLElement, tokens: Token[], cwd: string) {
         }
         const link = node("button")
         link.title = target.path
-        link.onclick = () => window.quack.postMessage({ type: "open", href: t.href })
+        link.onclick = () => post({ type: "open", href: t.href })
         draw(link, t.tokens, cwd)
         break
       }
