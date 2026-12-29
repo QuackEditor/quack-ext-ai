@@ -59,7 +59,7 @@ export async function editPatterns(ctx: CommandContext): Promise<boolean> {
   const choice = await ctx.pick([
     { label: "Add pattern", value: -1 },
     ...rules.map((rule, i) => ({ label: "Remove " + rule, value: i })),
-  ], { title: "Quack AI • Ignore in this project" })
+  ], { title: "Quackie • Ignore in this project" })
   if (choice === undefined) return false
   if (choice < 0) {
     const rule = (await ctx.prompt({ title: "Ignore a path or glob (e.g. private/**)" }))?.trim()

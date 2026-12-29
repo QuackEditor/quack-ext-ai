@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256">
-  <title>Quack AI</title>
+  <title>Quackie</title>
   <defs>
     <linearGradient id="sky" x2=".8" y2="1">
       <stop stop-color="#8571ff"/><stop offset=".54" stop-color="#6547e5"/><stop offset="1" stop-color="#382495"/>

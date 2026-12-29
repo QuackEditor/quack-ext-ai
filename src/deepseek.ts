@@ -72,7 +72,7 @@ export async function complete(job: Gap | Rewrite, language: string, signal: Abo
 }
 
 export function failure(e: unknown): string {
-  if (e instanceof QuackError && e.code === "SignedOut") return "Set a valid DeepSeek API key with Quack AI: Set DeepSeek API key."
+  if (e instanceof QuackError && e.code === "SignedOut") return "Set a valid DeepSeek API key with Quackie: Set DeepSeek API key."
   if (e instanceof ServiceError) {
     if (e.status === 402) return "Check your DeepSeek account balance."
     if (e.status === 429) return "DeepSeek rate limit reached. Try again shortly."

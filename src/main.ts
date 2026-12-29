@@ -34,7 +34,7 @@ export function activate(): void {
     const login = await ctx.signIn("deepseek")
     if (login) {
       clear()
-      if (!login.sessionOnly) await ui.notify("DeepSeek key set. Select Quack AI under Project tools → Inline hint provider.")
+      if (!login.sessionOnly) await ui.notify("DeepSeek key set. Select Quackie under Project tools → Inline hint provider.")
     }
   } })
   commands.register("removeKey", { async run(ctx) {
@@ -49,7 +49,7 @@ export function activate(): void {
   commands.register("ignore", { async run(ctx) {
     if (await editPatterns(ctx)) {
       clear()
-      await ui.notify("Updated Quack AI exclusions for this project.")
+      await ui.notify("Updated Quackie exclusions for this project.")
     }
   } })
 
@@ -68,7 +68,7 @@ export function activate(): void {
     if (!await accounts.current("deepseek")) {
       if (!active()) return []
       clear()
-      if (manual) await ui.notify("Run Quack AI: Set DeepSeek API key first.")
+      if (manual) await ui.notify("Run Quackie: Set DeepSeek API key first.")
       return []
     }
     if (!active()) return []
