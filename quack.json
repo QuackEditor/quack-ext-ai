@@ -3,7 +3,7 @@
   "id": "quack.ai",
   "name": "Quackie",
   "version": "0.2.0",
-  "description": "Your AI coding companion. Complete code and preview related edits with DeepSeek Flash. Chat with Codex in a sidebar or tab on Linux.",
+  "description": "Your AI companion.",
   "author": "QuackEditor",
   "license": "MIT",
   "categories": [

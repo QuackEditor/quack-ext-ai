@@ -1,6 +1,6 @@
 # Quackie
 
-Quackie is your AI coding companion in Quack. Get inline completions and related edits from DeepSeek Flash, or open a Codex chat beside your code to explore a project, review changes and propose fixes. Use either feature on its own or both together.
+Your AI companion.
 
 ![A multiline suggestion after typing a.tab](assets/quackie-completion.png)
 
