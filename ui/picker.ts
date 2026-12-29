@@ -1,3 +1,4 @@
+import { icon } from "./icons"
 import { post } from "./bridge"
 import { supports, type Model, type State } from "../src/shared"
 
@@ -63,7 +64,7 @@ function display(model: Model, effort: string) {
   range.setAttribute("aria-valuetext", label)
   range.style.setProperty("--fraction", String(index / max))
   range.style.setProperty("--ticks", model.efforts.map((_, i) =>
-    `radial-gradient(circle at calc(1rem + (100% - 2rem) * ${i / max}) center, #ffffff60 .13rem, transparent .16rem)`
+    `radial-gradient(circle at calc(.5rem + (100% - 1rem) * ${i / max}) center, var(--surface) .09rem, transparent .16rem)`
   ).join(","))
   element("reset").hidden = model.efforts.length < 2
   for (const button of choices.querySelectorAll("button")) {
@@ -137,7 +138,7 @@ export function updatePicker(s: State) {
     const button = document.createElement("button")
     button.type = "button"
     button.value = model.id
-    button.textContent = modelName(model)
+    button.append(modelName(model), icon("check"))
     button.onclick = () => {
       if (current.id !== model.id) select(model, model.defaultEffort)
       else showModels(false)

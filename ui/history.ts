@@ -1,3 +1,4 @@
+import { icon } from "./icons"
 import { pageSize, type State, type SessionRow } from "../src/shared"
 import { post } from "./bridge"
 
@@ -61,6 +62,7 @@ function age(updated: number) {
 
 function row(entry: SessionRow, current: boolean, close: (key: number) => void) {
   const container = document.createElement("div")
+  container.className = "chat-row"
   const open = document.createElement("button")
   open.className = entry.status
   open.setAttribute("aria-current", String(current))
@@ -69,12 +71,17 @@ function row(entry: SessionRow, current: boolean, close: (key: number) => void) 
   const time = document.createElement("time")
   time.textContent = age(entry.updated)
   time.title = new Date(entry.updated).toLocaleString()
-  status.textContent = entry.status === "approval" ? "!" : entry.status === "failed" ? "×" :
-    entry.status === "working" ? "" : entry.unread ? "●" : current ? "✓" : ""
+  status.className = "chat-state"
+  if (entry.status === "approval" || entry.status === "failed") status.append(icon("alert"))
+  else if (entry.status === "working") status.classList.add("spinner")
+  else if (entry.unread) status.classList.add("unread")
+  else status.append(icon(current ? "check" : entry.open ? "chat" : "clock"))
   status.title = entry.status === "approval" ? "Waiting for approval" : entry.status === "working" ? "Working" :
     entry.status === "failed" ? "Error" : entry.unread ? "Unread reply" : ""
+  label.className = "chat-name"
   label.textContent = entry.title
   open.title = (entry.archived ? "Restore and open · " : "") + entry.title
+  if (status.title) open.setAttribute("aria-label", entry.title + ", " + status.title)
   open.append(status, label, time)
   open.onclick = () => {
     show(false)
@@ -88,9 +95,8 @@ function row(entry: SessionRow, current: boolean, close: (key: number) => void) 
       action.title = type === "rename" ? "Rename chat" : entry.archived ? "Restore chat" : "Archive chat"
       action.setAttribute("aria-label", action.title + " · " + entry.title)
       action.disabled = type === "archive" && (entry.status === "working" || entry.status === "approval")
-      const path = type === "rename" ? "M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4" :
-        entry.archived ? "M4 11h11a5 5 0 0 1 0 10h-4M9 6l-5 5 5 5" : "M3 4h18v5H3zM5 9v11h14V9M10 13h4"
-      action.innerHTML = '<svg viewBox="0 0 24 24"><path d="' + path + '"/></svg>'
+      action.className = "row-action"
+      action.append(icon(type === "rename" ? "pencil" : entry.archived ? "restore" : "archive"))
       action.onclick = () => post({ type, target: entry.key })
       container.append(action)
     }
@@ -99,7 +105,8 @@ function row(entry: SessionRow, current: boolean, close: (key: number) => void) 
     const button = document.createElement("button")
     button.title = "Close chat"
     button.setAttribute("aria-label", "Close chat · " + entry.title)
-    button.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg>'
+    button.className = "row-close"
+    button.append(icon("close"))
     button.onclick = () => close(entry.key)
     container.append(button)
   }
@@ -112,7 +119,9 @@ export function updateHistory(s: State, close: (key: number) => void) {
   toggle.title = s.title || "Chat history"
   const badge = element("activity")
   badge.hidden = !(s.waiting || s.unread || s.running)
-  badge.textContent = s.waiting ? "! " + s.waiting : s.unread ? "● " + s.unread : String(s.running)
+  badge.className = s.waiting ? "waiting" : s.unread ? "unread" : "running"
+  badge.textContent = String(s.waiting || s.unread || s.running)
+  if (s.waiting) badge.prepend(icon("alert"))
   badge.title = s.running + " running · " + s.waiting + " waiting for approval · " + s.unread + " unread"
   const signature = JSON.stringify([s.key, s.sessions, s.offset, s.more])
   if (previous === signature) return
@@ -135,5 +144,9 @@ export function updateHistory(s: State, close: (key: number) => void) {
     }
     list.append(row(entry, s.key === entry.key, close))
   }
-  if (!s.sessions.length) list.textContent = "No chats found"
+  if (!s.sessions.length) {
+    const empty = document.createElement("p")
+    empty.textContent = archived && !search.value ? "No archived chats" : "No chats found"
+    list.append(empty)
+  }
 }

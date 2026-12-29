@@ -1,3 +1,4 @@
+import { icon } from "./icons"
 import { conversation, renderCommands } from "./commands"
 import { updatePicker } from "./picker"
 import { renderMarkdown } from "./markdown"
@@ -15,10 +16,15 @@ let pending = ""
 const drafts = new Map<number, { value: string, pending: string, sent: number, top?: number }>()
 let previous = conversation([])
 
+for (const el of document.querySelectorAll<HTMLElement>("[data-icon]")) {
+  el.replaceWith(icon(el.dataset.icon as Parameters<typeof icon>[0]))
+}
+
 const access = $("#access")
 const permission = button("permission")
 const menu = $("#permissions")
 const modes = menu.querySelectorAll("button")
+for (const mode of modes) mode.append(icon("check"))
 
 function showPermissions(open: boolean) {
   menu.hidden = !open
@@ -113,6 +119,7 @@ window.quack.onMessage(s => {
     connecting: "Connecting…", ready: s.models.length ? "Ready" : s.model || "Ready", working: s.approval ? "Waiting for approval" : "Working…",
     stopping: "Stopping…", offline: "Disconnected",
   })[s.status]
+  $("#status").title = $("#status span").textContent!
   $("#welcome").hidden = s.lines.length > 0
   const rows = conversation(s.lines)
   // Trimming old history can shift an expanded group to a different row.
@@ -148,7 +155,7 @@ window.quack.onMessage(s => {
   button("older").hidden = !s.older
   button("older").disabled = s.loading || s.status !== "ready"
   button("clear").hidden = !s.attachment
-  button("clear").textContent = s.attachment + "  ×"
+  $("#clear span").textContent = s.attachment
   button("send").hidden = s.status === "working" || s.status === "stopping"
   button("stop").hidden = !button("send").hidden
   button("stop").disabled = s.status === "stopping"

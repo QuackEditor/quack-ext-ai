@@ -1,3 +1,4 @@
+import { icon } from "./icons"
 import type { CommandLine, Line } from "../src/shared"
 
 export function conversation(lines: Line[]) {
@@ -36,7 +37,7 @@ export function renderCommands(row: HTMLElement, commands: CommandLine[], expand
     details.dataset.group = key
     details.open = expanded.has(key)
     const summary = document.createElement("summary")
-    summary.append(document.createElement("span"))
+    summary.append(icon("terminal"), document.createElement("span"), icon("right"))
     details.append(summary)
     row.replaceChildren(details)
   }

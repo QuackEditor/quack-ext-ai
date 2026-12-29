@@ -26,7 +26,7 @@ Consecutive commands share a collapsed row that updates as they run. Expand it t
 
 Quackie renders Markdown as Codex replies. Click a file link to open it in a Quack tab. Paths are relative to the project root. Absolute paths inside the project also work. Links such as `src/chat.ts#L42` and `src/chat.ts:42:3` jump to the specified location. External URLs remain text.
 
-![Quackie chat with project and code review prompts](assets/quackie-chat.png)
+![Quackie chat with project and code review prompts](assets/quackie-start-panel.png)
 
 ### Switch and resume chats
 
