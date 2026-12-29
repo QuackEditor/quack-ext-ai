@@ -8,19 +8,21 @@ function fields(value?: Json): Fields {
 }
 function text(value?: Json): string { return typeof value === "string" ? value : "" }
 
+const list = "model/list"
 const initialize = "initialize", start = "thread/start", send = "turn/start", stop = "turn/interrupt"
 
 // The web page only sees presentation state and can request specific actions.
 // App-server IDs, the actual selection and the RPC connection stay in this VM.
 export class Chat {
   private state: State = {
-    status: "connecting", model: "", cwd: "", error: "", lines: [], attachment: "",
+    status: "connecting", models: [], model: "", effort: "", cwd: "", error: "", lines: [], attachment: "",
     approval: null, sent: 0,
   }
   private process?: WebProcess
   private next = 0
   private requests = new Map<number, string>()
   private thread = ""
+  private override = false
   private turn = ""
   private selection = ""
   private answers = new Map<string, Line>()
@@ -127,6 +129,7 @@ export class Chat {
   }
 
   private async newThread() {
+    for (const [id, op] of this.requests) if (op === list) this.requests.delete(id)
     const previous = this.thread
     this.thread = ""
     this.resetTurn()
@@ -158,6 +161,13 @@ export class Chat {
         await this.process?.send({ id, result: { decision: a.allow ? "accept" : "decline" } })
       } else if (a.type === "clear") {
         this.selection = s.attachment = ""
+      } else if (a.type === "choose" && this.thread) {
+        const model = s.models.find(m => m.id === a.model)
+        if (!model || typeof a.effort !== "string") return
+        if (model.efforts.length ? !model.efforts.includes(a.effort) : a.effort !== "") return
+        s.model = model.id
+        s.effort = a.effort
+        this.override = true
       } else if (s.status === "ready") {
         s.error = ""
         if (a.type === "new") {
@@ -173,7 +183,12 @@ export class Chat {
           if (prompt.length > 12000) throw Error("Send up to 12,000 characters.")
           const input = this.selection ? prompt + "\n\nSelected text:\n" + this.selection : prompt
           s.status = "working"
-          await this.request(send, { threadId: this.thread, input: [{ type: "text", text: input, text_elements: [] }] })
+          const params: Record<string, Json> = { threadId: this.thread, input: [{ type: "text", text: input, text_elements: [] }] }
+          if (this.override) {
+            params.model = s.model
+            if (s.effort) params.effort = s.effort
+          }
+          await this.request(send, params)
           this.line({ role: "you", text: prompt + (s.attachment ? "\n\n↳ " + s.attachment : "") })
           s.sent++
           this.selection = s.attachment = ""
@@ -201,7 +216,25 @@ export class Chat {
       if (!op) return
       this.requests.delete(id)
       const r = fields(m.result)
-      if (m.error) {
+      if (op === list) {
+        // Model discovery is optional. A failed or late reply must never reset a turn.
+        if (Array.isArray(r.data)) {
+          for (const entry of r.data) {
+            const item = fields(entry)
+            const id = text(item.model)
+            if (!id || item.hidden || s.models.some(m => m.id === id)) continue
+            const efforts = Array.isArray(item.supportedReasoningEfforts)
+              ? item.supportedReasoningEfforts.map(e => text(fields(e).reasoningEffort)).filter(Boolean) : []
+            const preferred = text(item.defaultReasoningEffort)
+            const defaultEffort = efforts.includes(preferred) ? preferred : efforts[0] || ""
+            s.models.push({ id, name: text(item.displayName) || id, efforts, defaultEffort, isDefault: item.isDefault === true })
+            if (id === s.model && !efforts.includes(s.effort)) s.effort = defaultEffort
+          }
+          if (text(r.nextCursor) && s.models.length < 100) {
+            await this.request(list, { cursor: text(r.nextCursor) }).catch(() => {})
+          }
+        }
+      } else if (m.error) {
         s.error = (text(fields(m.error).message) || "Codex request failed").slice(0, 1000)
         if (op === stop) s.status = "working"
         else this.resetTurn()
@@ -214,9 +247,13 @@ export class Chat {
         if (fields(r.sandbox).type !== "readOnly") throw Error("Codex did not confirm the read-only sandbox")
         s.cwd = text(r.cwd)
         s.model = text(r.model).slice(0, 100)
+        s.effort = text(r.reasoningEffort)
+        s.models = []
+        this.override = false
         s.lines = []
         this.selection = s.attachment = ""
         this.resetTurn()
+        await this.request(list, {}).catch(() => {})
       } else if (op === send && !this.turn && s.status !== "ready") {
         await this.started(text(fields(r.turn).id))
       }

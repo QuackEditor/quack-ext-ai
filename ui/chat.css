@@ -79,3 +79,50 @@ small { display: block; text-align: center; padding: .65rem 0; font-size: .78rem
 .codex th { background: var(--surface) }
 .codex code { white-space: pre-wrap }
 .codex button { display: inline; padding: 0; font: inherit; text-align: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: .15em; overflow-wrap: anywhere }
+
+#actions { position: relative }
+#attach { margin-right: auto }
+#send, #stop { flex: none }
+#picker, #choose { min-width: 0 }
+#settings { max-width: 100%; border-radius: 2rem; gap: .35em; padding-inline: .8em; background: color-mix(in srgb, currentColor 7%, transparent) }
+#model, #name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+#level { color: var(--muted); white-space: nowrap }
+#options {
+  position: absolute; right: min(2.6rem, max(0px, 100% - 19rem)); bottom: calc(100% + .65rem);
+  width: min(100%, 19rem); background: var(--surface);
+  border: 1px solid var(--edge); border-radius: 1.15rem;
+  padding: .6rem .85rem .85rem; box-shadow: 0 .45rem 1.8rem #0004;
+}
+#summary { display: grid; grid-template-columns: 2rem 1fr 2rem; align-items: start; justify-items: center; color: var(--muted) }
+#summary > svg { margin-top: .35rem }
+#choose { display: grid; justify-items: center; gap: 0; max-width: 100%; padding: .2em .75em }
+#name { max-width: 100%; display: block }
+#name::after { content: ' ›' }
+#effort { color: var(--accent); font-size: 1.16em }
+#options:has(#models:not([hidden])) { padding: .3rem }
+#models { overflow-y: auto; max-height: min(23rem, 55vh); scrollbar-width: thin; scrollbar-color: var(--muted) transparent }
+#caption { padding: .3rem .6rem .5rem; color: var(--muted); font-size: .9rem }
+#default { display: block; line-height: 1.35 }
+#default span { display: block; color: var(--muted); font-size: .92em }
+#models button { padding-inline: .6rem 1rem; outline-offset: -2px; width: 100%; text-align: left; overflow-wrap: anywhere }
+#models button:hover { color: inherit; background: color-mix(in srgb, currentColor 8%, transparent) }
+#models [aria-pressed=true]::after { content: '✓'; margin-left: auto; font-size: 1.15em; line-height: 1 }
+#range {
+  appearance: none; display: block; width: 100%; height: 1.8rem; border-radius: 2rem;
+  margin: .85rem 0 0; cursor: pointer;
+  --position: calc(1rem + (100% - 2rem) * var(--fraction));
+  background: linear-gradient(to right, var(--accent) var(--position), var(--edge) var(--position));
+}
+#range::-webkit-slider-runnable-track {
+  height: 100%;
+  background: var(--ticks);
+}
+#range::-webkit-slider-thumb {
+  appearance: none; width: 2rem; height: 2rem; margin: -.1rem 0;
+  border-radius: 50%; background: white; box-shadow: 0 1px 5px #0003;
+}
+@media (max-width: 440px) {
+  #attach span { display: none }
+  #attach { padding-inline: .3rem }
+}
+@media (max-width: 300px) { #level { display: none } }

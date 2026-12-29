@@ -18,6 +18,8 @@ Chat requires **Linux**, a Quack build with `quack-webview` and the [Codex CLI](
 2. Ask about the project, or select code in the editor and click **Selection** to attach a snapshot of unsaved text. Click the chip to remove it.
 3. Press **Enter** to send, **Shift+Enter** for a newline, or the stop button to interrupt. Review command and patch requests before choosing **Allow once** or **Decline**.
 
+Click the model beside Send to adjust reasoning effort. Click the model name in the popup to switch models. The slider follows the levels Codex offers for that model. The reset arrow restores its default effort. Choices apply to subsequent messages in this chat. **New chat** starts with your Codex settings.
+
 Quackie renders Markdown as Codex replies. Click a file link to open it in a Quack tab. Paths are relative to the project root. Absolute paths inside the project also work. Links such as `src/chat.ts#L42` and `src/chat.ts:42:3` jump to the specified location. External URLs remain text.
 
 ![Quackie chat with project and code review prompts](assets/quackie-chat.png)

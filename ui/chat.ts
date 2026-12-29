@@ -1,3 +1,4 @@
+import { updatePicker } from "./picker"
 import { renderMarkdown } from "./markdown"
 import type { State, Action } from "../src/shared"
 
@@ -30,9 +31,10 @@ window.quack.onMessage(s => {
     if (s.sent !== state?.sent && input.value === pending) input.value = ""
     pending = ""
   }
+  if (s.status !== state?.status || s.model !== state?.model || s.effort !== state?.effort || s.models.length !== state?.models.length) updatePicker(s)
   $("#status").className = s.status
   $("#status span").textContent = ({
-    connecting: "Connecting…", ready: s.model || "Ready", working: s.approval ? "Waiting for approval" : "Working…",
+    connecting: "Connecting…", ready: s.models.length ? "Ready" : s.model || "Ready", working: s.approval ? "Waiting for approval" : "Working…",
     stopping: "Stopping…", offline: "Disconnected",
   })[s.status]
   $("#welcome").hidden = s.lines.length > 0

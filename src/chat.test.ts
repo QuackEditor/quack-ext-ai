@@ -18,6 +18,7 @@ async function startChat() {
     { method: "thread/start", id: 2, params: { approvalPolicy: "on-request", sandbox: "read-only", ephemeral: true } },
   ])
   await page.output({ id: 2, result: { thread: { id: "thread" }, model: "test", cwd: "/work/demo", sandbox: { type: "readOnly" } } })
+  assert.equal(page.input[3], { id: 3, method: "model/list", params: {} })
   return page
 }
 
@@ -27,12 +28,12 @@ test("a move in the middle of a response keeps the draft context, thread and pro
     selection: { start: { line: 0, character: 4 }, end: { line: 0, character: 7 } },
   })
   await page.postMessage({ type: "attach" })
-  assert.equal(page.input.length, 3)
+  assert.equal(page.input.length, 4)
   await page.postMessage({ type: "send", text: "Explain" })
-  assert.equal(page.input[3], { id: 3, method: "turn/start", params: {
+  assert.equal(page.input[4], { id: 4, method: "turn/start", params: {
     threadId: "thread", input: [{ type: "text", text: "Explain\n\nSelected text:\ntwo", text_elements: [] }],
   } })
-  await page.output({ id: 3, result: { turn: { id: "turn" } } })
+  await page.output({ id: 4, result: { turn: { id: "turn" } } })
   const delta = (delta: string) => page.output({
     method: "item/agentMessage/delta", params: { threadId: "thread", turnId: "turn", itemId: "answer", delta },
   })
@@ -45,8 +46,8 @@ test("a move in the middle of a response keeps the draft context, thread and pro
   assert.equal(page.location, "right")
   assert.ok(page === editor.webView("chat"))
   await page.postMessage({ type: "stop" })
-  assert.equal(page.input.length, 5)
-  assert.equal(page.input[4], { id: 4, method: "turn/interrupt", params: { threadId: "thread", turnId: "turn" } })
+  assert.equal(page.input.length, 6)
+  assert.equal(page.input[5], { id: 5, method: "turn/interrupt", params: { threadId: "thread", turnId: "turn" } })
   await page.output({ method: "turn/completed", params: { threadId: "thread", turn: { id: "turn", status: "interrupted" } } })
   assert.equal((await snapshot(page)).status, "ready")
   page.close()
@@ -56,7 +57,7 @@ test("a move in the middle of a response keeps the draft context, thread and pro
 test("project links open tabs during streaming and stay inside the project", async () => {
   const page = await startChat()
   await page.postMessage({ type: "send", text: "Review" })
-  await page.output({ id: 3, result: { turn: { id: "t" } } })
+  await page.output({ id: 4, result: { turn: { id: "t" } } })
   for (const href of [
     "./src/my%20file.ts#L12-L18", "/work/demo/src/chat.ts:7:2", "docs/../README.md",
     "../outside", "%2e%2e/outside", "/work/demo-other/file", "//example.org", "https://example.org",
@@ -73,7 +74,7 @@ test("project links open tabs during streaming and stay inside the project", asy
 test("approval is explicit, scoped and single use", async () => {
   const page = await startChat()
   await page.postMessage({ type: "send", text: "Review" })
-  await page.output({ id: 3, result: { turn: { id: "t" } } })
+  await page.output({ id: 4, result: { turn: { id: "t" } } })
   const request = { method: "item/commandExecution/requestApproval", id: 9,
     params: { threadId: "thread", turnId: "t", command: "git status" } }
   await page.output(request)
@@ -81,10 +82,10 @@ test("approval is explicit, scoped and single use", async () => {
   assert.equal((await snapshot(page)).approval?.detail, "git status")
   await page.postMessage({ type: "decide", id: 8, allow: true })
   await page.postMessage({ method: "turn/start", params: {} })
-  assert.equal(page.input.length, 4)
+  assert.equal(page.input.length, 5)
   await page.postMessage({ type: "decide", id: 9, allow: false })
   await page.postMessage({ type: "decide", id: 9, allow: true })
-  assert.equal(page.input.slice(4), [{ id: 9, result: { decision: "decline" } }])
+  assert.equal(page.input.slice(5), [{ id: 9, result: { decision: "decline" } }])
   await page.output({ ...request, id: 10, params: { ...request.params, threadId: "other" } })
   assert.equal(page.input.at(-1), { id: 10, result: { decision: "decline" } })
 })
@@ -92,7 +93,7 @@ test("approval is explicit, scoped and single use", async () => {
 test("file approvals show the change and reject wider grants", async () => {
   const page = await startChat()
   await page.postMessage({ type: "send", text: "Suggest a fix" })
-  await page.output({ id: 3, result: { turn: { id: "t" } } })
+  await page.output({ id: 4, result: { turn: { id: "t" } } })
   const params = { threadId: "thread", turnId: "t", itemId: "patch" }
   await page.output({ method: "item/started", params: { ...params, item: {
     id: "patch", type: "fileChange", changes: [{ path: "test.txt", diff: "-old\n+new" }],
@@ -118,14 +119,49 @@ test("completion does not start Codex or share drafts with a live chat", async (
   assert.equal(editor.webView("chat"), undefined)
   const page = await startChat()
   await page.postMessage({ type: "send", text: "Review my changes" })
-  await page.output({ id: 3, result: { turn: { id: "turn" } } })
+  await page.output({ id: 4, result: { turn: { id: "turn" } } })
   respond()
   assert.equal(await provideHints("go", "manual"), [{ text: "Row()" }])
-  assert.equal(page.input.length, 4)
+  assert.equal(page.input.length, 5)
   assert.ok(!JSON.stringify(page.input).includes("a.tab"))
   assert.ok(!editor.requests[1]!.body.includes("Review my changes"))
   assert.equal((await snapshot(page)).status, "working")
   page.close()
   respond()
   assert.equal(await provideHints("go", "manual"), [{ text: "Row()" }])
+})
+
+test("model choices use the advertised efforts and apply to the next turn", async () => {
+  const page = await startChat()
+  const model = { model: "test", displayName: "Test", defaultReasoningEffort: "medium",
+    supportedReasoningEfforts: [{ reasoningEffort: "low" }, { reasoningEffort: "medium" }] }
+  await page.output({ id: 3, result: { data: [model, { ...model, model: "hidden", hidden: true },
+    { ...model, model: "other", displayName: "Other" }] } })
+  const state = await snapshot(page)
+  assert.equal(state.models.length, 2)
+  assert.equal(state.effort, "medium")
+  await page.postMessage({ type: "choose", model: "other", effort: "low" })
+  await page.postMessage({ type: "choose", model: "hidden", effort: "low" })
+  await page.postMessage({ type: "choose", model: "other", effort: "max" })
+  await run("chatTab")
+  await page.postMessage({ type: "send", text: "Review" })
+  assert.equal(page.input.at(-1), { id: 4, method: "turn/start", params: {
+    threadId: "thread", model: "other", effort: "low",
+    input: [{ type: "text", text: "Review", text_elements: [] }],
+  } })
+  await page.output({ id: 4, result: { turn: { id: "turn" } } })
+  await page.postMessage({ type: "choose", model: "test", effort: "medium" })
+  const next = await snapshot(page)
+  assert.equal(next.status, "working")
+  assert.equal(next.model, "test")
+  assert.equal(page.input.length, 5)
+})
+
+test("model list failure leaves an active turn alone", async () => {
+  const page = await startChat()
+  await page.postMessage({ type: "send", text: "Review" })
+  await page.output({ id: 3, error: { message: "model/list unavailable" } })
+  const state = await snapshot(page)
+  assert.equal(state.status, "working")
+  assert.equal(state.error, "")
 })
