@@ -39,8 +39,14 @@
           <span id="model"></span><span id="level"></span>
         </button>
         <section id="options" hidden aria-label="Model and reasoning effort">
+          <section id="favorites" hidden aria-label="Favorites">
+            <div>Favorites</div>
+            <div id="pairs"></div>
+          </section>
           <div id="summary">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-13h-8Z"/></svg>
+            <button type="button" id="star" aria-label="Favorite this model and effort" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 3.1 6.4 7 1-5.1 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5.1-5 7-1Z"/></svg>
+            </button>
             <button type="button" id="choose" aria-expanded="false" aria-controls="models">
               <span id="effort"></span><span id="name"></span>
             </button>

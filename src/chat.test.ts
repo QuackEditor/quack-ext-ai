@@ -165,3 +165,56 @@ test("model list failure leaves an active turn alone", async () => {
   assert.equal(state.status, "working")
   assert.equal(state.error, "")
 })
+
+test("favorite pairs and last choice survive a new thread and reopening chat", async () => {
+  const page = await startChat()
+  const catalog = { data: [{ model: "test", defaultReasoningEffort: "medium",
+    supportedReasoningEfforts: [{ reasoningEffort: "low" }, { reasoningEffort: "medium" }] },
+    { model: "other", defaultReasoningEffort: "high", supportedReasoningEfforts: [{ reasoningEffort: "high" }] }] }
+  await page.output({ id: 3, result: catalog })
+  const low = { model: "test", effort: "low" }
+  const medium = { model: "test", effort: "medium" }
+  for (const pair of [low, medium, { model: "other", effort: "low" }]) {
+    await page.postMessage({ type: "favorite", ...pair })
+  }
+  assert.equal((await snapshot(page)).favorites, [low, medium])
+  await page.postMessage({ type: "choose", ...low })
+  await page.postMessage({ type: "favorite", ...low })
+  await page.postMessage({ type: "new" })
+  await page.output({ id: 5, result: { thread: { id: "another" }, model: "other", sandbox: { type: "readOnly" } } })
+  await page.output({ id: 6, result: catalog })
+  const next = await snapshot(page)
+  assert.equal(next.model, "test")
+  assert.equal(next.effort, "low")
+  assert.equal(next.favorites, [medium])
+  page.close()
+  const reopened = await startChat()
+  await reopened.output({ id: 3, result: catalog })
+  const restored = await snapshot(reopened)
+  assert.equal(restored.favorites, [medium])
+  assert.equal(restored.effort, "low")
+  await reopened.postMessage({ type: "send", text: "Next" })
+  assert.equal(reopened.input.at(-1), { id: 4, method: "turn/start", params: {
+    threadId: "thread", ...low, input: [{ type: "text", text: "Next", text_elements: [] }],
+  } })
+  reopened.close()
+  const changed = await startChat()
+  await changed.output({ id: 3, result: { data: [{ model: "test", defaultReasoningEffort: "medium",
+    supportedReasoningEfforts: [{ reasoningEffort: "medium" }] }] } })
+  const fallback = await snapshot(changed)
+  assert.equal(fallback.status, "ready")
+  assert.equal(fallback.effort, "medium")
+})
+
+test("using the initial model remembers it even without opening the picker", async () => {
+  const page = await startChat()
+  const catalog = { data: [{ model: "test", defaultReasoningEffort: "medium",
+    supportedReasoningEfforts: [{ reasoningEffort: "low" }, { reasoningEffort: "medium" }] }] }
+  await page.output({ id: 3, result: catalog })
+  await page.postMessage({ type: "send", text: "Hello" })
+  await snapshot(page)
+  page.close()
+  const reopened = await startChat()
+  await reopened.output({ id: 3, result: { data: [{ ...catalog.data[0], defaultReasoningEffort: "low" }] } })
+  assert.equal((await snapshot(reopened)).effort, "medium")
+})

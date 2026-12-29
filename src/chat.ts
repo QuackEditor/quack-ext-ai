@@ -1,12 +1,21 @@
 import { projectLink } from "./link"
-import type { CommandContext, Json, WebProcess, WebView } from "quack"
-import type { Approval, Line, State } from "./shared"
+import { storage, type CommandContext, type Json, type WebProcess, type WebView } from "quack"
+import { supports, type Approval, type Favorite, type Line, type State } from "./shared"
 
 type Fields = { readonly [key: string]: Json }
 function fields(value?: Json): Fields {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Fields : {}
 }
 function text(value?: Json): string { return typeof value === "string" ? value : "" }
+
+async function loadFavorites(): Promise<Favorite[]> {
+  const values = await storage.get("chat.favorites")
+  if (!Array.isArray(values)) return []
+  return values.flatMap(value => {
+    const { model, effort } = fields(value)
+    return typeof model === "string" && typeof effort === "string" ? [{ model, effort }] : []
+  })
+}
 
 const list = "model/list"
 const initialize = "initialize", start = "thread/start", send = "turn/start", stop = "turn/interrupt"
@@ -15,7 +24,7 @@ const initialize = "initialize", start = "thread/start", send = "turn/start", st
 // App-server IDs, the actual selection and the RPC connection stay in this VM.
 export class Chat {
   private state: State = {
-    status: "connecting", models: [], model: "", effort: "", cwd: "", error: "", lines: [], attachment: "",
+    status: "connecting", models: [], favorites: [], model: "", effort: "", cwd: "", error: "", lines: [], attachment: "",
     approval: null, sent: 0,
   }
   private process?: WebProcess
@@ -33,9 +42,49 @@ export class Chat {
   private dirty = false
   private closed = false
 
-  constructor(private view: WebView) {}
+  private last?: Favorite
+  private restoring?: number
+  private saving: Promise<void>
+
+  constructor(private view: WebView) {
+    this.saving = Promise.all([
+      loadFavorites().then(pairs => { this.state.favorites = pairs }),
+      storage.get("chat.lastModel").then(value => {
+        const { model, effort } = fields(value)
+        if (typeof model === "string" && typeof effort === "string") this.last = { model, effort }
+      }),
+    ]).then(() => {}).catch(() => {})
+  }
+
+  private toggleFavorite(model: string, effort: string) {
+    // Read before changing so another project's saved pairs are preserved.
+    this.saving = this.saving.then(async () => {
+      const pairs = await loadFavorites()
+      const index = pairs.findIndex(pair => pair.model === model && pair.effort === effort)
+      if (index < 0) pairs.push({ model, effort })
+      else pairs.splice(index, 1)
+      await storage.set("chat.favorites", pairs)
+      this.state.favorites = pairs
+    }).catch(() => { this.state.error = "Could not save model favorites." })
+    return this.saving
+  }
+
+  private remember(pair: Favorite) {
+    this.last = pair
+    this.saving = this.saving.then(() => storage.set("chat.lastModel", pair))
+      .catch(() => { this.state.error = "Could not save model preference." })
+    return this.saving
+  }
+
+  private finishRestore() {
+    clearTimeout(this.restoring)
+    this.restoring = undefined
+    if (this.thread && this.state.status === "connecting") this.state.status = "ready"
+    this.refresh()
+  }
 
   dispose() {
+    clearTimeout(this.restoring)
     this.closed = true
     clearTimeout(this.timer)
   }
@@ -90,6 +139,8 @@ export class Chat {
   }
 
   private disconnected(reason: string) {
+    clearTimeout(this.restoring)
+    this.restoring = undefined
     this.process = undefined
     this.requests.clear()
     this.thread = ""
@@ -161,13 +212,17 @@ export class Chat {
         await this.process?.send({ id, result: { decision: a.allow ? "accept" : "decline" } })
       } else if (a.type === "clear") {
         this.selection = s.attachment = ""
-      } else if (a.type === "choose" && this.thread) {
+      } else if ((a.type === "choose" || a.type === "favorite") && this.thread) {
         const model = s.models.find(m => m.id === a.model)
         if (!model || typeof a.effort !== "string") return
-        if (model.efforts.length ? !model.efforts.includes(a.effort) : a.effort !== "") return
-        s.model = model.id
-        s.effort = a.effort
-        this.override = true
+        if (!supports(model, a.effort)) return
+        if (a.type === "favorite") await this.toggleFavorite(model.id, a.effort)
+        else {
+          s.model = model.id
+          s.effort = a.effort
+          this.override = true
+          await this.remember({ model: model.id, effort: a.effort })
+        }
       } else if (s.status === "ready") {
         s.error = ""
         if (a.type === "new") {
@@ -189,6 +244,9 @@ export class Chat {
             if (s.effort) params.effort = s.effort
           }
           await this.request(send, params)
+          if (!this.last && s.models.some(m => m.id === s.model && supports(m, s.effort))) {
+            void this.remember({ model: s.model, effort: s.effort })
+          }
           this.line({ role: "you", text: prompt + (s.attachment ? "\n\n↳ " + s.attachment : "") })
           s.sent++
           this.selection = s.attachment = ""
@@ -230,10 +288,18 @@ export class Chat {
             s.models.push({ id, name: text(item.displayName) || id, efforts, defaultEffort, isDefault: item.isDefault === true })
             if (id === s.model && !efforts.includes(s.effort)) s.effort = defaultEffort
           }
-          if (text(r.nextCursor) && s.models.length < 100) {
-            await this.request(list, { cursor: text(r.nextCursor) }).catch(() => {})
-          }
         }
+        const last = this.last
+        if (this.restoring !== undefined && last && !this.override &&
+            s.models.some(model => model.id === last.model && supports(model, last.effort))) {
+          s.model = last.model
+          s.effort = last.effort
+          this.override = true
+          this.finishRestore()
+        }
+        if (text(r.nextCursor) && s.models.length < 100) {
+          await this.request(list, { cursor: text(r.nextCursor) }).catch(() => this.finishRestore())
+        } else if (this.restoring !== undefined) this.finishRestore()
       } else if (m.error) {
         s.error = (text(fields(m.error).message) || "Codex request failed").slice(0, 1000)
         if (op === stop) s.status = "working"
@@ -252,8 +318,14 @@ export class Chat {
         this.override = false
         s.lines = []
         this.selection = s.attachment = ""
+        await this.saving
         this.resetTurn()
-        await this.request(list, {}).catch(() => {})
+        // Check a saved choice before the first prompt, without depending on model/list forever.
+        if (this.last) {
+          s.status = "connecting"
+          this.restoring = setTimeout(() => this.finishRestore(), 2000)
+        }
+        await this.request(list, {}).catch(() => this.finishRestore())
       } else if (op === send && !this.turn && s.status !== "ready") {
         await this.started(text(fields(r.turn).id))
       }

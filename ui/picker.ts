@@ -1,4 +1,4 @@
-import type { Model, State } from "../src/shared"
+import { supports, type Model, type State } from "../src/shared"
 
 const element = (id: string) => document.getElementById(id)!
 const picker = element("picker")
@@ -8,9 +8,13 @@ const choose = element("choose")
 const models = element("models")
 const choices = element("choices")
 const range = element("range") as HTMLInputElement
+const star = element("star") as HTMLButtonElement
+const pairs = element("pairs")
 let current: Model
+let currentEffort = ""
 
 function showModels(open: boolean) {
+  element("favorites").hidden = open || !pairs.childElementCount
   element("summary").hidden = open
   models.hidden = !open
   if (open) {
@@ -31,9 +35,22 @@ function modelName(model: Model) {
   return model.name.replace(/^(GPT-[\d.]+)-/, "$1 ")
 }
 
+function effortName(effort: string) {
+  return effort === "xhigh" ? "Extra high" : effort.charAt(0).toUpperCase() + effort.slice(1)
+}
+
 function display(model: Model, effort: string) {
   current = model
-  const label = effort === "xhigh" ? "Extra high" : effort.charAt(0).toUpperCase() + effort.slice(1)
+  currentEffort = effort
+  const label = effortName(effort)
+  let saved = false
+  for (const button of pairs.querySelectorAll("button")) {
+    const active = button.value === model.id && button.dataset.effort === effort
+    button.setAttribute("aria-pressed", String(active))
+    if (active) saved = true
+  }
+  star.setAttribute("aria-pressed", String(saved))
+  star.title = saved ? "Remove from favorites" : "Add to favorites"
   const name = modelName(model)
   element("model").textContent = element("name").textContent = name
   element("level").textContent = element("effort").textContent = label
@@ -59,6 +76,7 @@ function select(model: Model, effort: string) {
   window.quack.postMessage({ type: "choose", model: model.id, effort })
 }
 
+star.onclick = () => window.quack.postMessage({ type: "favorite", model: current.id, effort: currentEffort })
 toggle.onclick = () => show(!!options.hidden)
 choose.onclick = () => showModels(!!models.hidden)
 element("reset").onclick = () => select(current, current.defaultEffort)
@@ -93,6 +111,25 @@ export function updatePicker(s: State) {
   element("default").onclick = () => {
     select(recommended, recommended.defaultEffort)
     choose.focus()
+  }
+  star.disabled = !selected
+  pairs.replaceChildren()
+  for (const pair of s.favorites) {
+    const model = s.models.find(m => m.id === pair.model)
+    if (!model || !supports(model, pair.effort)) continue
+    const button = document.createElement("button")
+    button.type = "button"
+    button.value = model.id
+    button.dataset.effort = pair.effort
+    const level = document.createElement("span")
+    level.textContent = effortName(pair.effort)
+    button.append(modelName(model), level)
+    button.onclick = () => {
+      select(model, pair.effort)
+      show(false)
+      element("prompt").focus()
+    }
+    pairs.append(button)
   }
   choices.replaceChildren()
   for (const model of s.models) {

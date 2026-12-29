@@ -94,7 +94,15 @@ small { display: block; text-align: center; padding: .65rem 0; font-size: .78rem
   padding: .6rem .85rem .85rem; box-shadow: 0 .45rem 1.8rem #0004;
 }
 #summary { display: grid; grid-template-columns: 2rem 1fr 2rem; align-items: start; justify-items: center; color: var(--muted) }
-#summary > svg { margin-top: .35rem }
+#star[aria-pressed=true] { color: var(--accent) }
+#star[aria-pressed=true] svg { fill: currentColor }
+#favorites { margin-bottom: .6rem; padding-bottom: .55rem; border-bottom: 1px solid var(--edge) }
+#favorites > :first-child { color: var(--muted); font-size: .85rem; padding: 0 .45rem .25rem }
+#pairs { max-height: min(10rem, 27vh); overflow-y: auto; scrollbar-width: thin }
+#pairs button { width: 100%; padding: .3rem .45rem; text-align: left; overflow-wrap: anywhere; outline-offset: -2px }
+#pairs button span { margin-left: auto; color: var(--muted); white-space: nowrap }
+#pairs [aria-pressed=true] { color: var(--accent); background: var(--tint) }
+#pairs [aria-pressed=true] span { color: inherit }
 #choose { display: grid; justify-items: center; gap: 0; max-width: 100%; padding: .2em .75em }
 #name { max-width: 100%; display: block }
 #name::after { content: ' ›' }

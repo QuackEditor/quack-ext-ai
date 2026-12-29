@@ -31,7 +31,9 @@ window.quack.onMessage(s => {
     if (s.sent !== state?.sent && input.value === pending) input.value = ""
     pending = ""
   }
-  if (s.status !== state?.status || s.model !== state?.model || s.effort !== state?.effort || s.models.length !== state?.models.length) updatePicker(s)
+  if (s.status !== state?.status || s.model !== state?.model || s.effort !== state?.effort ||
+      s.models.length !== state?.models.length || s.favorites.length !== state?.favorites.length ||
+      s.favorites.some((p, i) => p.model !== state?.favorites[i]?.model || p.effort !== state?.favorites[i]?.effort)) updatePicker(s)
   $("#status").className = s.status
   $("#status span").textContent = ({
     connecting: "Connecting…", ready: s.models.length ? "Ready" : s.model || "Ready", working: s.approval ? "Waiting for approval" : "Working…",
