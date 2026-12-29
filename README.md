@@ -6,7 +6,7 @@ Your AI companion.
 
 ## Get started
 
-Open a local project with **Quack extension API 8**. Find **Quackie** in **Settings → Extensions** and choose **Install**. For a checkout, use **Extensions: Load Folder** and select the repository root. Press **Ctrl+Shift+P** to run commands.
+Open a local project with **Quack extension API 9**. Find **Quackie** in **Settings → Extensions** and choose **Install**. For a checkout, use **Extensions: Load Folder** and select the repository root. Press **Ctrl+Shift+P** to run commands.
 
 **Upgrading from an earlier version?** Quackie now uses the extension ID `quack.quackie`. Quack treats it as a new installation. Finish any active chats and copy your project ignore patterns before uninstalling the old `quack.ai` or standalone Codex extension. Keep the Codex CLI and its login. Review project permissions, restore your exclusions and set your DeepSeek key again before selecting the new inline hint provider.
 
@@ -36,9 +36,15 @@ Click **×** in the header or chat list to close an open chat. Stop a running re
 
 Use the pencil to rename a chat or the archive button to hide an idle chat. Open **Archived** to restore it. Archiving only changes the Quackie list. Codex keeps the conversation.
 
-Switching chats, **Move to Tab** and **Dock Right** preserve drafts, attached selections and pending approvals. Closing the view, reloading extensions or quitting Quack stops running work and discards unsent drafts and attachments. Reopening chat resumes the last selected conversation in **Read-only** mode. Send a follow-up to continue. Earlier versions used temporary threads that cannot be recovered.
+### Leave a chat running
 
-Codex saves sent messages, including attached code, in its local history. Quackie stores thread IDs, titles (initially the first 100 characters of your prompt), activity times, unread and archive flags and the last selection in Quack’s project storage. The picker only lists chats started here. The view loads recent turns first. **Load earlier messages** adds older turns up to the display limit of 100 entries or 32,000 characters. History requires a Codex CLI with paginated threads (tested with 0.171.0).
+You can close the Quackie panel or tab, reload extensions or quit Quack while replies are running. Reopen Quackie in the same project to reconnect to all running chats. If a chat finishes while you’re away, its reply is in history. If Codex needs your approval, it waits for you to return. Requests that Quackie cannot safely display are still declined.
+
+Quack asks you to review the new background permission once per project. **The current turn keeps its access while you’re away**, including Full access if selected. Click **Stop** before closing to cancel a turn. After reconnecting, follow-up messages start in **Read-only** mode. Revoking the project permission stops the worker.
+
+Switching chats, **Move to Tab** and **Dock Right** preserve drafts and selections. Closing the view discards unsent drafts and selections. The local worker exits shortly after the last detached turn finishes. A machine reboot or a terminated Codex process ends live work. Saved conversations can still be resumed.
+
+Codex saves sent messages, including attached code, in its local history. Quackie stores thread IDs, titles (initially the first 100 characters of your prompt), activity times, running, unread and archive flags and the last selection in Quack’s project storage. The picker only lists chats started here. The view loads recent turns first. **Load earlier messages** adds older turns up to the display limit of 100 entries or 32,000 characters. History requires a Codex CLI with paginated threads (tested with 0.171.0).
 
 ### Chat access
 
@@ -103,7 +109,7 @@ Screenshots use simulated responses. Actual suggestions vary. Quackie rejects in
 
 ## Develop
 
-Use `quack-ext` from the same API 8 build as Quack.
+Use `quack-ext` from the same API 9 build as Quack.
 
 ```sh
 bun install --frozen-lockfile
