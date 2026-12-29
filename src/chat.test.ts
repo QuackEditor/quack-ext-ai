@@ -6,7 +6,7 @@ const readOnly = { sandboxPolicy: { type: "readOnly" }, approvalPolicy: "on-requ
 
 async function snapshot(page: FakeWebView) {
   // Rendering is coalesced on a short timer.
-  await new Promise<void>(resolve => setTimeout(resolve, 80))
+  await new Promise<void>(resolve => setTimeout(resolve, 110))
   return page.messages.at(-1) as State
 }
 
@@ -311,7 +311,7 @@ test("parallel turns route out-of-order replies, approvals, interrupts and unrea
     params: { threadId: "thread", turnId: "a", command: "git status" } })
   const active = await snapshot(page)
   assert.equal(active.lines, [{ role: "you", text: "Second" }])
-  assert.equal([active.permission, active.running, active.waiting, active.approval], ["read", 2, 1, null])
+  assert.equal([active.permission, active.running, active.waiting, active.approval], ["read", 1, 1, null])
   await page.postMessage({ type: "decide", id: 123, allow: true })
   assert.equal(page.input.length, 8)
   await page.postMessage({ type: "switch", target: first })
@@ -470,7 +470,7 @@ test("reopening reconnects a live turn and its pending patch without resubmittin
   await next.output({ method: "item/agentMessage/delta", params: { ...params, itemId: "msg", delta: "two" } })
   const state = await snapshot(next)
   assert.equal(state.lines.slice(0, 3).map(line => line.text), ["Earlier", "Update", "Part two"])
-  assert.equal(state.running, 1)
+  assert.equal(state.running, 0)
   assert.equal(state.waiting, 1)
   assert.equal(state.permission, "ask")
   assert.equal(state.approval?.detail, "test.txt\n-old\n+new")
@@ -483,4 +483,82 @@ test("reopening reconnects a live turn and its pending patch without resubmittin
   ])
   await next.output({ method: "turn/completed", params: { threadId: "thread", turn: { id: "live", status: "interrupted" } } })
   assert.equal((await snapshot(next)).permission, "read")
+})
+
+test("status clicks select the right category and cycle without redocking a tab", async () => {
+  await run("chatTab")
+  const page = editor.webView("chat")!
+  for (const id of ["a", "b", "c"]) {
+    await page.output({ method: "quackie/rejoin", params: { threadId: id, turnId: id, prompt: id } })
+    if (id !== "a") await page.output({ method: "item/commandExecution/requestApproval", id,
+      params: { threadId: id, turnId: id, command: "git status" } })
+  }
+  await page.output({ id: 1, result: { unread: {} } })
+  await run("nextRunning")
+  assert.equal((await snapshot(page)).title, "a")
+  await run("nextApproval")
+  const first = (await snapshot(page)).approval?.id
+  assert.ok(first === "b" || first === "c")
+  await run("nextApproval")
+  assert.equal((await snapshot(page)).approval?.id, first === "b" ? "c" : "b")
+  await run("nextApproval")
+  assert.equal((await snapshot(page)).approval?.id, first)
+  assert.equal(page.location, "tab")
+  assert.equal(page.input.length, 8)
+})
+
+test("a hidden chat stays unread until its reply is displayed", async () => {
+  await run("chat")
+  const page = editor.webView("chat")!
+  await page.output({ method: "quackie/rejoin", params: { threadId: "a", turnId: "new", prompt: "Update" } })
+  await page.output({ id: 1, result: { unread: {} } })
+  page.setVisible(false)
+  await page.output({ method: "turn/completed", params: { threadId: "a", turn: { id: "new", status: "completed" } } })
+  assert.equal((await snapshot(page)).unread, 1)
+  assert.equal(page.input.length, 4)
+  page.setVisible(true)
+  assert.equal((await snapshot(page)).unread, 0)
+  assert.equal(page.input.at(-1), { method: "quackie/seen", params: { threadId: "a", turnId: "new" } })
+  assert.equal(page.input.length, 5)
+})
+
+test("a cold unread click waits for the matching history and skips the reply just read", async () => {
+  await run("nextUnread")
+  const page = editor.webView("chat")!
+  await page.output({ id: 1, result: { unread: { a: "first", b: "second" } } })
+  const resume = page.input[2] as { method: string, params: { threadId: string } }
+  assert.equal(resume.method, "thread/resume")
+  const id = resume.params.threadId
+  assert.ok(id === "a" || id === "b")
+  await page.output({ id: 2, result: { thread: { id }, sandbox: { type: "readOnly" } } })
+  assert.equal((await snapshot(page)).unread, 2)
+  const turn = id === "a" ? "first" : "second"
+  await page.output({ id: 3, result: { data: [{ id: turn, status: "completed", items: [{ type: "agentMessage", text: "Done" }] }] } })
+  assert.equal((await snapshot(page)).unread, 1)
+  assert.equal(page.input.at(-1), { method: "quackie/seen", params: { threadId: id, turnId: turn } })
+  await run("nextUnread")
+  const next = page.input.at(-1) as typeof resume
+  assert.equal(next.params.threadId, id === "a" ? "b" : "a")
+})
+
+test("an approval click from a closed panel leaves other replies unread", async () => {
+  await run("nextApproval")
+  const page = editor.webView("chat")!
+  for (const id of ["running", "blocked"]) {
+    await page.output({ method: "quackie/rejoin", params: { threadId: id, turnId: id, prompt: id } })
+  }
+  await page.output({ method: "item/commandExecution/requestApproval", id: 21,
+    params: { threadId: "blocked", turnId: "blocked", command: "git status" } })
+  await page.output({ id: 1, result: { unread: { other: "unseen" } } })
+  const chat = await snapshot(page)
+  assert.equal([chat.title, chat.approval?.id, chat.running, chat.waiting, chat.unread], ["blocked", 21, 1, 1, 1])
+  const other = chat.sessions.find(e => e.unread)!
+  await page.postMessage({ type: "archive", target: other.key })
+  assert.equal((await snapshot(page)).unread, 1)
+  assert.equal(page.input.map(m => (m as { method: string }).method), [
+    "initialize", "initialized", "thread/turns/list", "model/list", "thread/turns/list", "model/list",
+  ])
+  await run("nextUnread")
+  const resume = page.input.at(-1) as { method: string, params: { threadId: string } }
+  assert.equal([resume.method, resume.params.threadId], ["thread/resume", "other"])
 })

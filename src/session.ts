@@ -23,6 +23,7 @@ export class Session {
     permission: "read", status: "connecting", models: [], model: "", effort: "", cwd: "", error: "", lines: [], attachment: "",
     sent: 0,
   }
+  displayedTurn = ""
   private thread = ""
   cursor = ""
   loading = false
@@ -337,6 +338,7 @@ export class Session {
         } else {
           const turns = this.skipTurn === undefined ? r.data : r.data.filter(raw =>
             this.skipTurn ? fields(raw).id !== this.skipTurn : fields(raw).status !== "inProgress")
+          if (!this.cursor && this.skipTurn === undefined) this.displayedTurn = text(fields(turns[0]).id)
           this.prepend(turns, text(r.nextCursor))
         }
         this.skipTurn = undefined
@@ -408,7 +410,8 @@ export class Session {
         if (turn.status === "failed") s.error = (text(fields(turn.error).message) || "Turn failed").slice(0, 1000)
         if (turn.status === "interrupted") this.line({ role: "tool", text: "Stopped" })
         this.resetTurn()
-        await this.chat.changed(this)
+        this.displayedTurn = turn.status === "completed" ? text(turn.id) : ""
+        await this.chat.changed(this, undefined, this.displayedTurn)
       } else if (method === "error" && !p.willRetry) {
         s.error = text(fields(p.error).message).slice(0, 1000)
       } else if (method === "item/agentMessage/delta" || (method === "item/completed" && item.type === "agentMessage")) {

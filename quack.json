@@ -16,7 +16,7 @@
     "assets/quackie-start-panel.png",
     "assets/quackie-next-edit.png"
   ],
-  "api": 9,
+  "api": 10,
   "main": "src/main.ts",
   "inlineHints": true,
   "commands": {
@@ -34,6 +34,23 @@
     },
     "chatTab": {
       "title": "Open Chat in Tab"
+    },
+    "nextRunning": { "title": "Next running chat" },
+    "nextApproval": { "title": "Next chat waiting for approval" },
+    "nextUnread": { "title": "Next unread reply" }
+  },
+  "statusBar": {
+    "running": {
+      "icon": "clock", "color": "blue", "command": "nextRunning", "tooltip": "Running chats",
+      "order": 1, "priority": 1, "process": "codex"
+    },
+    "approvals": {
+      "icon": "warning", "color": "yellow", "command": "nextApproval", "tooltip": "Waiting for approval",
+      "order": 2, "priority": 3, "process": "codex"
+    },
+    "unread": {
+      "icon": "check", "color": "green", "command": "nextUnread", "tooltip": "Unread replies",
+      "order": 3, "priority": 2, "process": "codex", "persistent": true
     }
   },
   "permissions": {

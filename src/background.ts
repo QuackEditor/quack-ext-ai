@@ -27,6 +27,25 @@ export function createAdapter(): BackgroundHandler {
   const requests = new Map<number, Request>()
   const threads = new Map<string, Fields>()
   const running = new Map<string, Live>()
+  const unread = new Map<string, string>()
+  let loaded = false, dirty = false, markersChanged = false
+
+  // Publish only state transitions. Streaming text never wakes a status observer.
+  function publish(port: Port) {
+    if (!dirty && !markersChanged) return
+    let approvals = 0
+    for (const live of running.values()) if (live.approvals.size) approvals++
+    const counts = { running: running.size - approvals, approvals }
+    let saved = false
+    try {
+      saved = port.setStatus(markersChanged ? { ...counts, unread: Object.fromEntries(unread) } : counts)
+    } catch {
+      // Invalid or oversized marker data must not interrupt a running turn.
+      port.setStatus(counts)
+    }
+    dirty = markersChanged = false
+    if (!saved && attached) port.post({ method: "quackie/statusError" })
+  }
 
   function release(thread: string, port: Port) {
     if (!running.has(thread) && threads.delete(thread)) {
@@ -44,13 +63,21 @@ export function createAdapter(): BackgroundHandler {
       for (const event of patches.values()) port.post(event)
       for (const approval of approvals.values()) port.post(approval)
     }
-    port.post({ id: initializing, result: {} })
+    port.post({ id: initializing, result: { unread: Object.fromEntries(unread) } })
     initializing = undefined
   }
 
   function input(m: Fields, port: Port) {
     const method = text(m.method), p = fields(m.params)
     const thread = text(p.threadId)
+    if (method === "quackie/seen") {
+      // A late acknowledgement must never clear a later reply.
+      if (typeof p.turnId === "string" && unread.get(thread) === p.turnId) {
+        unread.delete(thread)
+        markersChanged = true
+      }
+      return
+    }
     if (method === "initialize" && typeof m.id === "number") {
       initializing = m.id
       if (initialized) return ready(port)
@@ -60,6 +87,7 @@ export function createAdapter(): BackgroundHandler {
       // Only a still-pending server request can be answered, exactly once.
       for (const live of running.values()) {
         if ((typeof m.id === "number" || typeof m.id === "string") && live.approvals.delete(m.id)) {
+          dirty = true
           port.send(m)
           return
         }
@@ -73,6 +101,8 @@ export function createAdapter(): BackgroundHandler {
       }
       const prompt = Array.isArray(p.input) ? text(fields(p.input[0]).text) : ""
       const sandbox = fields(p.sandboxPolicy).type
+      dirty = true
+      if (unread.delete(thread)) markersChanged = true
       running.set(thread, {
         threadId: thread, turnId: "", prompt: displayPrompt(prompt), stopping: false,
         cwd: text(meta.cwd), model: text(p.model || meta.model), effort: text(p.effort || meta.effort),
@@ -118,6 +148,7 @@ export function createAdapter(): BackgroundHandler {
     } else if (req.method === "turn/start" && live) {
       if (m.error) {
         running.delete(req.thread)
+        dirty = true
         if (!attached) release(req.thread, port)
         if (attached && req.generation !== generation) port.post({ method: "turn/completed",
           params: { threadId: req.thread, turn: { id: live.turnId, status: "failed", error: m.error } } })
@@ -150,20 +181,31 @@ export function createAdapter(): BackgroundHandler {
         return
       }
       live.approvals.set(m.id, m)
+      dirty = true
     } else if (live) {
       const turn = fields(p.turn)
       if (live.turnId && (p.turnId || turn.id) && (p.turnId || turn.id) !== live.turnId) return
       if (method === "turn/started") live.turnId = text(turn.id)
       else if (method === "turn/completed") {
         running.delete(thread)
+        dirty = true
+        if (turn.status === "completed" && text(turn.id)) {
+          unread.set(thread, text(turn.id))
+          markersChanged = true
+        }
         if (!attached) release(thread, port)
-      } else if (method === "serverRequest/resolved") live.approvals.delete(p.requestId as string | number)
-      else remember(live, method, p)
+      } else if (method === "serverRequest/resolved") {
+        if (live.approvals.delete(p.requestId as string | number)) dirty = true
+      } else remember(live, method, p)
     }
     if (attached) port.post(m)
   }
 
   return (event, port) => {
+    if (!loaded) {
+      for (const [thread, revision] of Object.entries(port.savedStatus("unread") ?? {})) unread.set(thread, revision)
+      loaded = true
+    }
     if (event.type === "detach" || event.type === "attach") {
       generation++
       for (const id of threads.keys()) release(id, port)
@@ -171,6 +213,7 @@ export function createAdapter(): BackgroundHandler {
       initializing = undefined
     } else if (event.type === "input") input(fields(event.message), port)
     else if (event.type === "output") output(fields(event.message), port)
+    publish(port)
     return running.size > 0
   }
 }

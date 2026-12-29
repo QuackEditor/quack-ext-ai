@@ -1,4 +1,4 @@
-import { Chat } from "./chat"
+import { Chat, type Category } from "./chat"
 import { accounts, commands, inlineHints, ui, webviews, type WebView, type InlineHintContext, type InlineHint } from "quack"
 import { fill, frame, gapAt, recentChange, reusable, rewrite, route, type Change, type Frame } from "./completion"
 import { complete, failure } from "./deepseek"
@@ -22,11 +22,23 @@ export function activate(): void {
 
 function registerChat(): void {
   const sessions = new Map<WebView, Chat>()
+  const pending = new WeakMap<WebView, Category>()
+  for (const [command, category] of [["nextRunning", "running"], ["nextApproval", "approvals"], ["nextUnread", "unread"]] as const) {
+    commands.register(command, {
+      async run(ctx) {
+        const view = await ctx.showWebView("chat", { location: "existing" })
+        const chat = sessions.get(view)
+        if (chat) await chat.cycle(category)
+        else pending.set(view, category)
+      },
+    })
+  }
   webviews.register("chat", {
     async onOpen(_, view) {
       const current = sessions.get(view)
       if (current) return current.refresh()
-      const chat = new Chat(view)
+      const chat = new Chat(view, pending.get(view))
+      pending.delete(view)
       sessions.set(view, chat)
       view.onDispose(() => {
         sessions.delete(view)

@@ -6,7 +6,7 @@ Your AI companion.
 
 ## Get started
 
-Open a local project with **Quack extension API 9**. Find **Quackie** in **Settings → Extensions** and choose **Install**. For a checkout, use **Extensions: Load Folder** and select the repository root. Press **Ctrl+Shift+P** to run commands.
+Open a local project with **Quack extension API 10**. Find **Quackie** in **Settings → Extensions** and choose **Install**. For a checkout, use **Extensions: Load Folder** and select the repository root. Press **Ctrl+Shift+P** to run commands.
 
 **Upgrading from an earlier version?** Quackie now uses the extension ID `quack.quackie`. Quack treats it as a new installation. Finish any active chats and copy your project ignore patterns before uninstalling the old `quack.ai` or standalone Codex extension. Keep the Codex CLI and its login. Review project permissions, restore your exclusions and set your DeepSeek key again before selecting the new inline hint provider.
 
@@ -35,6 +35,14 @@ Click **New chat** (+) to start another conversation, even while a reply is runn
 Click **×** in the header or chat list to close an open chat. Stop a running reply first. Quackie asks before discarding an unsent draft or attachment. Saved chats leave **Open** and remain in history. Select one to resume it in **Read-only** mode.
 
 Use the pencil to rename a chat or the archive button to hide an idle chat. Open **Archived** to restore it. Archiving only changes the Quackie list. Codex keeps the conversation.
+
+### Check activity in the status bar
+
+The blue clock counts running chats, the yellow warning counts chats waiting for approval, and the green check counts chats with unread replies. A chat waiting for approval leaves the running count. Zero counts disappear. In a narrow window, Quack keeps approvals first, then unread replies, then running chats.
+
+Click a counter to open a matching chat. Click again to cycle through matches. Opening a request leaves the decision to you. A reply is marked read when its chat is visible, including in the sidebar while you edit. Hidden tabs stay unread.
+
+Counts return when you reopen the project, even with the panel closed. Checking for activity does not launch Codex. Quack saves thread and turn IDs locally for unread replies.
 
 ### Leave a chat running
 
@@ -109,7 +117,7 @@ Screenshots use simulated responses. Actual suggestions vary. Quackie rejects in
 
 ## Develop
 
-Use `quack-ext` from the same API 9 build as Quack.
+Use `quack-ext` from the same API 10 build as Quack.
 
 ```sh
 bun install --frozen-lockfile
