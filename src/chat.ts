@@ -1,3 +1,4 @@
+import { projectLink } from "./link"
 import type { CommandContext, Json, WebProcess, WebView } from "quack"
 import type { Approval, Line, State } from "./shared"
 
@@ -13,7 +14,7 @@ const initialize = "initialize", start = "thread/start", send = "turn/start", st
 // App-server IDs, the actual selection and the RPC connection stay in this VM.
 export class Chat {
   private state: State = {
-    status: "connecting", model: "", error: "", lines: [], attachment: "",
+    status: "connecting", model: "", cwd: "", error: "", lines: [], attachment: "",
     approval: null, sent: 0,
   }
   private process?: WebProcess
@@ -142,7 +143,11 @@ export class Chat {
     const a = fields(action)
     const s = this.state
     try {
-      if (a.type === "retry" && s.status === "offline") {
+      if (a.type === "open") {
+        const target = projectLink(text(a.href), s.cwd)
+        if (!target) return
+        await ctx.open(target.path, target.position)
+      } else if (a.type === "retry" && s.status === "offline") {
         if (this.process) await this.newThread()
         else await this.connect()
       } else if (a.type === "stop" && s.status === "working") {
@@ -207,6 +212,7 @@ export class Chat {
         this.thread = text(fields(r.thread).id)
         if (!this.thread) throw Error("Codex returned no thread")
         if (fields(r.sandbox).type !== "readOnly") throw Error("Codex did not confirm the read-only sandbox")
+        s.cwd = text(r.cwd)
         s.model = text(r.model).slice(0, 100)
         s.lines = []
         this.selection = s.attachment = ""

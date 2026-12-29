@@ -18,6 +18,8 @@ Chat requires **Linux**, a Quack build with `quack-webview` and the [Codex CLI](
 2. Ask about the project, or select code in the editor and click **Selection** to attach a snapshot of unsaved text. Click the chip to remove it.
 3. Press **Enter** to send, **Shift+Enter** for a newline, or the stop button to interrupt. Review command and patch requests before choosing **Allow once** or **Decline**.
 
+Quackie renders Markdown as Codex replies. Click a file link to open it in a Quack tab. Paths are relative to the project root. Absolute paths inside the project also work. Links such as `src/chat.ts#L42` and `src/chat.ts:42:3` jump to the specified location. External URLs remain text.
+
 ![Quackie chat with project and code review prompts](assets/quackie-chat.png)
 
 Use **Move to Tab** or **Dock Right** to move an active conversation, including its draft, attachments and pending approvals. Each position holds one WebView. **New chat** starts a fresh thread. Closing the view, reloading extensions or quitting Quack ends the session. Threads are ephemeral. The view keeps up to 100 entries within 32,000 characters.

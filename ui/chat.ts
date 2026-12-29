@@ -1,4 +1,5 @@
-import type { State, Action, Line } from "../src/shared"
+import { renderMarkdown } from "./markdown"
+import type { State, Action } from "../src/shared"
 
 declare global {
   interface Window {
@@ -16,35 +17,6 @@ const main = $("main")
 const log = $("#lines")
 let state: State | undefined
 let pending = ""
-
-// Model output stays text. Only create a few explicit formatting elements.
-function render(row: HTMLElement, line: Line) {
-  row.replaceChildren()
-  row.className = line.role
-  if (line.role !== "codex") {
-    row.textContent = line.text
-    return
-  }
-  const fence = String.fromCharCode(96).repeat(3)
-  line.text.split(fence).forEach((part, i) => {
-    if (i % 2) {
-      const pre = document.createElement("pre")
-      pre.textContent = part.replace(/^[\w+#.-]*\n/, "").trimEnd()
-      row.append(pre)
-    } else {
-      for (const piece of part.split(/(\x60[^\x60\n]+\x60|\*\*[^*\n]+\*\*)/)) {
-        const n = piece.startsWith("**") && piece.endsWith("**") ? 2 :
-          piece.startsWith("\x60") && piece.endsWith("\x60") ? 1 : 0
-        if (!n) row.append(piece)
-        else {
-          const el = document.createElement(n === 1 ? "code" : "strong")
-          el.textContent = piece.slice(n, -n)
-          row.append(el)
-        }
-      }
-    }
-  })
-}
 
 function resize() {
   input.style.height = "auto"
@@ -69,7 +41,9 @@ window.quack.onMessage(s => {
     const old = state?.lines[i]
     if (old?.role === line.role && old.text === line.text) return
     const row = log.children[i] as HTMLElement || log.appendChild(document.createElement("article"))
-    render(row, line)
+    row.className = line.role
+    if (line.role === "codex") renderMarkdown(row, line.text, s.cwd)
+    else row.textContent = line.text
   })
   $("#approval").hidden = !s.approval
   if (s.approval) {

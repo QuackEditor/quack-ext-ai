@@ -6,10 +6,12 @@ export type State = {
   approval: Approval | null
   attachment: string
   error: string
+  cwd: string
   model: string
   sent: number
 }
 export type Action =
+  | { type: "open", href: string }
   | { type: "send", text: string }
   | { type: "decide", id: string | number, allow: boolean }
   | { type: "attach" | "clear" | "stop" | "new" | "retry" }

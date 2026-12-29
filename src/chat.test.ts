@@ -17,7 +17,7 @@ async function startChat() {
     { method: "initialized" },
     { method: "thread/start", id: 2, params: { approvalPolicy: "on-request", sandbox: "read-only", ephemeral: true } },
   ])
-  await page.output({ id: 2, result: { thread: { id: "thread" }, model: "test", sandbox: { type: "readOnly" } } })
+  await page.output({ id: 2, result: { thread: { id: "thread" }, model: "test", cwd: "/work/demo", sandbox: { type: "readOnly" } } })
   return page
 }
 
@@ -51,6 +51,23 @@ test("a move in the middle of a response keeps the draft context, thread and pro
   assert.equal((await snapshot(page)).status, "ready")
   page.close()
   assert.equal(page.program, undefined)
+})
+
+test("project links open tabs during streaming and stay inside the project", async () => {
+  const page = await startChat()
+  await page.postMessage({ type: "send", text: "Review" })
+  await page.output({ id: 3, result: { turn: { id: "t" } } })
+  for (const href of [
+    "./src/my%20file.ts#L12-L18", "/work/demo/src/chat.ts:7:2", "docs/../README.md",
+    "../outside", "%2e%2e/outside", "/work/demo-other/file", "//example.org", "https://example.org",
+    "file:///etc/passwd", "javascript:alert(1)", "%00", "%zz",
+  ]) await page.postMessage({ type: "open", href })
+  assert.equal(editor.opened, [
+    { path: "src/my file.ts", position: { line: 11, character: 0 } },
+    { path: "src/chat.ts", position: { line: 6, character: 1 } },
+    { path: "README.md" },
+  ])
+  assert.equal((await snapshot(page)).status, "working")
 })
 
 test("approval is explicit, scoped and single use", async () => {

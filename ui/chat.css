@@ -32,14 +32,14 @@ main > section, footer { width: min(100%, 760px); margin: 0 auto; padding: 0 var
 #welcome { margin: auto; padding-block: 18px; text-align: center }
 .symbol { width: clamp(3rem, 11vh, 5rem); aspect-ratio: 1 }
 h1 { font-size: clamp(1.15rem, 5vw, 1.55rem); line-height: 1.25; letter-spacing: -.025em; margin: .7rem 0 .45rem }
-p { color: var(--muted); font-size: .93rem; margin: auto; max-width: 26ch }
+#welcome p { color: var(--muted); font-size: .93rem; margin: auto; max-width: 26ch }
 #ideas { margin: 1.7rem auto 0; display: flex; flex-wrap: wrap; justify-content: center; gap: .55rem }
 #ideas button { padding: .62rem .85rem; border: 1px solid var(--edge); gap: .65rem; border-radius: 9px }
 #ideas svg { color: var(--muted) }
 @media (max-width: 650px) {
   #ideas { max-width: 270px; flex-direction: column }
 }
-@media (min-width: 651px) { p { max-width: none } }
+@media (min-width: 651px) { #welcome p { max-width: none } }
 #lines { overflow-wrap: anywhere }
 article { margin: .9rem 0 1.4rem; white-space: pre-wrap }
 article.you { margin-left: auto; width: fit-content; max-width: 94%; padding: .65rem 1rem; border-radius: 14px 14px 3px 14px; background: var(--tint) }
@@ -62,3 +62,20 @@ small { display: block; text-align: center; padding: .65rem 0; font-size: .78rem
 #error { color: var(--quack-error) }
 #approval pre { white-space: pre-wrap }
 #approval div { justify-content: flex-end }
+
+.codex { white-space: normal }
+.codex :is(p, ul, ol, blockquote, table, hr) { margin: .55em 0 }
+.codex :is(h1, h2, h3, h4, h5, h6) { margin: 1em 0 .4em; line-height: 1.3; font-size: 1em }
+.codex h1 { font-size: 1.35em }
+.codex h2 { font-size: 1.2em }
+.codex h3 { font-size: 1.08em }
+.codex > :first-child { margin-top: 0 }
+.codex :is(ul, ol) { padding-left: 1.65em }
+.codex li + li, .codex li :is(ul, ol) { margin-top: .2em }
+.codex blockquote { border-left: 3px solid var(--edge); padding-left: .85em; color: var(--muted) }
+.codex hr { border: 0; border-top: 1px solid var(--edge) }
+.codex table { display: block; overflow: auto; border-collapse: collapse }
+.codex :is(th, td) { border: 1px solid var(--edge); padding: .3em .6em }
+.codex th { background: var(--surface) }
+.codex code { white-space: pre-wrap }
+.codex button { display: inline; padding: 0; font: inherit; text-align: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: .15em; overflow-wrap: anywhere }
