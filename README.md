@@ -29,11 +29,13 @@ Quack waits 250 ms after an edit. If you type part of a suggested completion, Qu
 
 Quack AI uses the draft’s tab or space setting to align suggested code. On older Quack builds it infers indentation from nearby lines. When a suggestion starts a new statement after a completed call or opens a block body, Quack AI can supply a missing newline. Check the preview before accepting, especially in indentation-sensitive languages.
 
-**Next Edit** compares nearby code with a recent snapshot of the same draft. For example, after renaming `row` to `item`, you can request a suggestion at another use of `row`. Red shows the existing lines and green shows the proposed replacement. The draft stays untouched until you accept.
+**Next Edit** can update code below the cursor. For example, rename `row` to `item` in a declaration and pause there. Quack AI compares the draft with a recent snapshot and can suggest updating later uses of `row` together. Red shows the existing lines and green shows the proposed replacement. The draft stays untouched until you accept.
+
+To try it without a previous snapshot, press **Ctrl+Alt+Space** at the end of a call or on a blank line above existing code. Next Edit considers up to eight following lines within a 1,600-character window. Depending on the context, you may get a replacement, an insertion or no suggestion.
 
 ![Next Edit updates two uses after a rename](assets/quack-ai-next-edit.png)
 
-These screenshots show Quack with simulated DeepSeek responses. Actual suggestions vary. Quack AI rejects ambiguous edits, incomplete responses and changes away from the cursor. Automatic requests pause for 30 seconds after a service error.
+These screenshots show Quack with simulated DeepSeek responses. Actual suggestions vary. Quack AI rejects incomplete responses and limits replacements to the editable region. Automatic requests pause for 30 seconds after a service error.
 
 ## Code and credentials
 

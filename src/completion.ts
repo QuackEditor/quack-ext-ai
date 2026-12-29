@@ -108,6 +108,7 @@ export interface Rewrite {
   after: string
   first: number
   change?: Change
+  cursor?: Position // within a general Next Edit region
 }
 
 // A freshly edited return immediately after a one-use binding is a
@@ -125,20 +126,47 @@ function directReturn(binding: string, statement: string): string | undefined {
   return indent + "return " + call + tail
 }
 
-export function route(f: Frame, change?: Change, previous?: Frame): Gap | Rewrite {
+// Stop before the next declaration or the end of the enclosing block.
+// Context outside this small window stays read-only.
+function following(f: Frame) {
+  const result: string[] = []
+  let size = f.left.length + f.right.length
+  const indent = f.left.match(/^[ \t]*/)![0].length
+  for (const line of f.after.slice(0, 8)) {
+    size += line.length + 1
+    if (size > 1600 || /^(?:(?:export|pub|async)\s+)*(?:func|fn|def|function|class|type|package|import)\b/.test(line)) break
+    if (/^\s*}/.test(line) && line.length - line.trimStart().length <= indent) break
+    result.push(line)
+  }
+  while (result.length && !result.at(-1)!.trim()) result.pop()
+  return result
+}
+
+export function route(f: Frame, change?: Change, previous?: Frame, manual = false): Gap | Rewrite {
   const current = f.left + f.right
-  if (change && change.line !== f.line && Math.abs(change.line - f.line) <= 12 &&
-      contains(at(f, change.line) ?? "", change.to) && related(current, change)) {
+  const below = following(f)
+  if (change && Math.abs(change.line - f.line) <= 12 && contains(at(f, change.line) ?? "", change.to)) {
     const all = lines(f)
     const cursor = f.before.length
-    let start = cursor, end = cursor
-    while (start > 0 && cursor - start < 2 && related(all[start - 1]!, change)) start--
-    while (end + 1 < all.length && end - cursor < 2 && related(all[end + 1]!, change)) end++
-    const code = all.slice(start, end + 1).join("\n")
-    if (code.length <= 1600) {
-      return {
-        kind: "edit", change, first: f.line - (cursor - start), code,
-        before: all.slice(0, start).join("\n"), after: all.slice(end + 1).join("\n"),
+    // The edit that caused the prediction usually leaves the cursor on
+    // the already corrected line. Find the next uses without moving it.
+    let start = change.line !== f.line && related(current, change) ? cursor : -1
+    let end = start
+    for (let i = 0; i < below.length; i++) {
+      if (!related(below[i]!, change)) continue
+      end = cursor + i + 1
+      if (start < 0) start = end
+    }
+    if (start >= 0) {
+      if (start === cursor) {
+        while (start > 0 && cursor - start < 2 && related(all[start - 1]!, change)) start--
+      }
+      const code = all.slice(start, end + 1).join("\n")
+      if (code.length <= 1600) {
+        return {
+          kind: "edit", change, first: f.line + start - cursor, code,
+          before: all.slice(0, start).join("\n"), after: all.slice(end + 1).join("\n"),
+        }
       }
     }
   }
@@ -150,6 +178,27 @@ export function route(f: Frame, change?: Change, previous?: Frame): Gap | Rewrit
       code: binding + "\n" + current, after: f.after.join("\n"), first: f.line - 1,
     }
   }
+  // At a statement boundary the next step can be a rewrite or a simple
+  // insertion. Ask for either in one request. Partial words still use FIM.
+  const bindingName = /[\w$]$/.test(f.left) && /^\s*(?::=|=(?!=|>))\s*\S/.test(f.right)
+  const left = f.left.trimEnd()
+  const blank = !current.trim()
+  const boundary = blank || /[;):{}\]]$/.test(left) || /=\s*(?:\d+|true|false|null|nil|None)$/.test(left) ||
+    (manual && /=\s*[\w.]+$/.test(left))
+  const changedHere = previous && at(previous, f.line) !== undefined && at(previous, f.line) !== current
+  const betweenLines = blank && f.before.some(line => line.trim())
+  const atBoundary = !f.right.trim() && boundary && (manual || changedHere || betweenLines || /[{:]$/.test(left))
+  if ((bindingName || atBoundary) && below.some(line => /[a-zA-Z_$]/.test(line))) {
+    return {
+      kind: "edit", cursor: { line: 0, character: f.left.length }, first: f.line,
+      before: f.before.join("\n"), code: [current, ...below].join("\n"),
+      after: f.after.slice(below.length).join("\n"),
+    }
+  }
+  return gapAt(f)
+}
+
+export function gapAt(f: Frame): Gap {
   // An unfinished identifier can extend to the right of the caret.
   const remove = /[a-zA-Z_$][\w$]+$/.test(f.left) ? f.right.match(/^[\w$]+/)?.[0] ?? "" : ""
   return {
@@ -218,28 +267,44 @@ export function rewrite(edit: Rewrite, code: string, caret: Position): InlineHin
   code = code.replace(/\r\n/g, "\n")
   if (!clean(code) || code === edit.code || code.length > edit.code.length * 2 + 120) return
   const old = edit.code.split("\n"), next = code.split("\n")
-  // Only accept a single contiguous group of related changes at the cursor.
-  // Never replace a line the model simply repeated as surrounding context.
+  // Strip unchanged context at both ends before validating the replacement.
   let start = 0, end = old.length, stop = next.length
   while (start < end && old[start] === next[start]) start++
   while (end > start && stop > start && old[end - 1] === next[stop - 1]) { end--; stop-- }
-  if (start >= stop || caret.line < edit.first + start || caret.line >= edit.first + end) return
+  if (start >= stop || start >= end || caret.line >= edit.first + end) return
   const removed = old.slice(start, end), added = next.slice(start, stop)
   const change = edit.change
   if (change) {
     const { from, to } = change
     if (added.length !== removed.length || !removed.every((source, i) => {
       const result = added[i]!
+      if (source === result) return true
       if (!related(source, change) || !contains(result, to)) return false
       // Keep unrelated calls, arguments, indentation and comments intact.
       if (from.endsWith("(")) return result.replace(to, from) === source
       return source.replace(word, v => v === from ? to : v) === result
     })) return
+  } else if (edit.cursor) {
+    // Reject unrelated output and wholesale deletion. A rewrite must
+    // retain some code from the changed region and stay close to the caret.
+    if (added.length > removed.length + 6 || !added.join("").trim()) return
+    const names = new Set(added.join("\n").match(word)?.filter(name => !/^(?:if|else|return|var|let|const|true|false|nil|null)$/.test(name)))
+    const retained = (line: string) => line.match(word)?.some(name => names.has(name))
+    if (!removed.some(retained)) return
+    if (added.length < removed.length && removed.some(line => /[a-zA-Z_$]/.test(line) && !retained(line))) return
   } else if (old.length !== 2 || code !== directReturn(old[0]!, old[1]!)) return
+  // The host requires the range to touch the caret. Carry the intervening
+  // text through verbatim, including the rest of a partially edited line.
+  const line = edit.first + start
+  let text = added.join("\n")
+  if (line > caret.line) {
+    const prefix = [...edit.before.split("\n"), ...old.slice(0, start)].slice(caret.line - line)
+    text = prefix.join("\n").slice(caret.character) + "\n" + text
+  }
   return {
-    text: added.join("\n"),
+    text,
     range: {
-      start: { line: edit.first + start, character: 0 },
+      start: line > caret.line ? caret : { line, character: 0 },
       end: { line: edit.first + end - 1, character: old[end - 1]!.length },
     },
   }

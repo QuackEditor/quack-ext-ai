@@ -334,3 +334,94 @@ test("align selectTab's new if with the surrounding loop and assignment", () => 
     if (prefix === "\t") assert.equal(hint.range, undefined)
   }
 })
+
+test("rename at the caret updates later uses across untouched lines", async () => {
+  enable()
+  const tail = " := load()\n\nrow.paint()\nkeep()\nreturn row.height\n}"
+  draft("row := load()|\n\nrow.paint()\nkeep()\nreturn row.height\n}")
+  reply("")
+  await provideHints("go")
+  draft("item|" + tail)
+  edit("item.paint()\nkeep()\nreturn item.height")
+  assert.equal(await provideHints("go"), [{
+    text: " := load()\n\nitem.paint()\nkeep()\nreturn item.height",
+    range: { start: {line: 0, character: 4}, end: {line: 4, character: 17} },
+  }])
+  const request = editor.requests[1]!
+  assert.equal(request.url, chat)
+  const data = JSON.parse(JSON.parse(request.body).messages[1].content)
+  assert.equal(data.before, "item := load()\n")
+  assert.equal(data.editable, "row.paint()\nkeep()\nreturn row.height")
+  assert.equal(data.after, "}")
+  edit("item.paint()\ndrop()\nreturn item.height")
+  assert.equal(await provideHints("go", "manual"), [])
+  assert.equal(editor.text("source.go"), "item" + tail)
+})
+
+test("after adding an argument, offer changes below without moving the caret", async () => {
+  enable()
+  draft("load(first)|\nload(second)\nload(third)")
+  reply("")
+  await provideHints("go")
+  draft("load(ctx, |first)\nload(second)\nload(third)")
+  edit("load(ctx, second)\nload(ctx, third)")
+  assert.equal(await provideHints("go"), [{
+    text: "first)\nload(ctx, second)\nload(ctx, third)",
+    range: { start: {line: 0, character: 10}, end: {line: 2, character: 11} },
+  }])
+})
+
+test("manual Next Edit can replace two following lines with one without a prior snapshot", async () => {
+  enable()
+  draft("init()|\nrow := load()\nreturn row.height\n}\nfunc unrelated() {}")
+  edit("init()\nreturn load().height")
+  assert.equal(await provideHints("go", "manual"), [{
+    text: "\nreturn load().height",
+    range: { start: {line: 0, character: 6}, end: {line: 2, character: 17} },
+  }])
+  const req = JSON.parse(JSON.parse(editor.requests[0]!.body).messages[1].content)
+  assert.equal(req.editable, "init()\nrow := load()\nreturn row.height")
+  assert.equal(req.cursor, { line: 0, character: 6 })
+  assert.equal(req.after, "}\nfunc unrelated() {}")
+  edit("init()\nunrelated()")
+  assert.equal(await provideHints("go", "manual"), [])
+})
+
+test("a completed edit can adapt following code or suggest an insertion in one call", async () => {
+  enable()
+  draft("if ready|\nrender()\nkeep()")
+  reply("")
+  await provideHints("go")
+  draft("if ready {|\nrender()\nkeep()")
+  edit("if ready {\n\trender()\n}\nkeep()")
+  assert.equal(await provideHints("go"), [{
+    text: "\n\trender()\n}", range: { start: {line: 0, character: 10}, end: {line: 1, character: 8} },
+  }])
+  const message = { content: JSON.stringify({ insert: "log()" }) }
+  editor.respond("POST", chat, { body: { choices: [{ message, finish_reason: "stop" }] } })
+  assert.equal(await provideHints("go", "manual"), [{ text: "\n\tlog()" }])
+  assert.equal(editor.requests.length, 3)
+})
+
+test("the first automatic request on a blank line can rewrite the code below", async () => {
+  enable()
+  draft("func f() {\n\t|\n\trow := load()\n\treturn row.height\n}")
+  edit("\t\n\treturn load().height")
+  assert.equal(await provideHints("go"), [{
+    text: "\n\treturn load().height",
+    range: { start: {line: 1, character: 1}, end: {line: 3, character: 18} },
+  }])
+  edit("\t\n\treturn unrelated()")
+  assert.equal(await provideHints("go"), [])
+})
+
+test("a partial member in an assignment still uses fill in the middle", async () => {
+  enable()
+  draft("x := a.t|\nuse(x)")
+  reply("")
+  await provideHints("go")
+  draft("x := a.ta|\nuse(x)")
+  reply("bRow()")
+  assert.equal(await provideHints("go"), [{ text: "bRow()" }])
+  assert.equal(editor.requests[1]!.url, fim)
+})

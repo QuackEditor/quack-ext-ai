@@ -1,5 +1,5 @@
 import { accounts, commands, inlineHints, ui, type InlineHintContext, type InlineHint } from "quack"
-import { fill, frame, recentChange, reusable, rewrite, route, type Change, type Frame } from "./completion"
+import { fill, frame, gapAt, recentChange, reusable, rewrite, route, type Change, type Frame } from "./completion"
 import { complete, failure } from "./deepseek"
 import { editPatterns, excluded, patterns } from "./privacy"
 
@@ -79,7 +79,10 @@ export function activate(): void {
     const prev = history.get(draftId)
     const last = prev && prev.path === path && prev.language === language && prev.indentUnit === ctx.indentUnit ? prev : undefined
     const observed = last && recentChange(last.frame, current)
-    const change = observed ?? (last && now - last.changedAt < 30000 ? last.change : undefined)
+    const recent = last && now - last.changedAt < 30000 ? last.change : undefined
+    // Keep the original name through pauses while typing its replacement.
+    const change = observed && recent && recent.line === observed.line && recent.to === observed.from
+      ? { ...observed, from: recent.from } : observed ?? recent
     forget(draftId)
     const snapshot: Snapshot = {
       path, language, indentUnit: ctx.indentUnit, frame: current, change, changedAt: observed ? now : last?.changedAt ?? 0,
@@ -87,20 +90,21 @@ export function activate(): void {
     }
     history.set(draftId, snapshot)
     if (history.size > 6) forget(history.keys().next().value!)
-    if (!manual && last?.suggestion) {
+    const job = route(current, change, last?.frame, manual)
+    if (!manual && job.kind === "fill" && last?.suggestion) {
       const remaining = reusable(last.frame, current, last.suggestion)
       if (remaining !== undefined) {
         snapshot.suggestion = remaining
         return remaining.trim() ? [{ text: remaining }] : []
       }
     }
-    const job = route(current, change, last?.frame)
     if (!manual && job.kind === "fill" && !job.prompt.trim()) return []
     try {
       const text = await complete(job, language, signal)
       if (!active()) return []
       retryAfter = 0
-      const hint = job.kind === "fill" ? fill(job, text, ctx) : rewrite(job, text, ctx.position)
+      const hint = typeof text !== "string" ? fill(gapAt(current), text.insert, ctx)
+        : job.kind === "fill" ? fill(job, text, ctx) : rewrite(job, text, ctx.position)
       if (!hint) return []
       if (!hint.range) snapshot.suggestion = hint.text
       return [hint]
