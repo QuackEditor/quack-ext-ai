@@ -1,19 +1,44 @@
 # Quackie
 
-Quackie uses DeepSeek Flash to complete code as you type. When you rename a variable or change a call, it can also suggest related edits nearby. Review the preview and press **Tab** to apply it.
+Quackie is your AI coding companion in Quack. Get inline completions and related edits from DeepSeek Flash, or open a Codex chat beside your code to explore a project, review changes and propose fixes. Use either feature on its own or both together.
 
 ![A multiline suggestion after typing a.tab](assets/quackie-completion.png)
 
-## Set up
+## Get started
 
-1. Open a local project in a Quack build with **extension API 8**. For a checkout, press **Ctrl+Shift+P**, choose **Extensions: Load Folder** and select the folder containing this README.
-2. Run **Quackie: Edit ignore patterns** if you want to exclude files before enabling automatic completion. Review the project permission prompt. Requests send code to DeepSeek and may incur [usage charges](https://api-docs.deepseek.com/quick_start/pricing/).
-3. Run **Quackie: Set DeepSeek API key**. Paste the key into Quack’s masked field. Quack checks it on the first request.
-4. Choose **Settings → Project tools → Inline hint provider → Quackie**. Make sure **Inline hints** is on under **Settings → Editor**.
+Open a local project with **Quack extension API 8**. Find **Quackie** in **Settings → Extensions** and choose **Install**. For a checkout, use **Extensions: Load Folder** and select the repository root. Press **Ctrl+Shift+P** to run commands.
+
+**Upgrading from Quack AI or Codex?** Quackie keeps the `quack.ai` ID, DeepSeek key and project ignore patterns. Review the expanded permissions in each project, including permission to run the Codex CLI. If you have the standalone Codex extension, finish any active chat before removing it. Keep the CLI installed. Quackie uses the same Codex login.
+
+## Chat with Quackie
+
+Chat requires **Linux**, a Quack build with `quack-webview` and the [Codex CLI](https://developers.openai.com/codex/cli/). Install the CLI on your PATH or in `~/.local/bin`. Run `codex login` if needed. No DeepSeek key is required for chat.
+
+1. Run **Quackie: Open Chat** for the right sidebar or **Quackie: Open Chat in Tab**. If prompted, download the WebView runtime.
+2. Ask about the project, or select code in the editor and click **Selection** to attach a snapshot of unsaved text. Click the chip to remove it.
+3. Press **Enter** to send, **Shift+Enter** for a newline, or the stop button to interrupt. Review command and patch requests before choosing **Allow once** or **Decline**.
+
+![Quackie chat with project and code review prompts](assets/quackie-chat.png)
+
+Use **Move to Tab** or **Dock Right** to move an active conversation, including its draft, attachments and pending approvals. Each position holds one WebView. **New chat** starts a fresh thread. Closing the view, reloading extensions or quitting Quack ends the session. Threads are ephemeral. The view keeps up to 100 entries within 32,000 characters.
+
+### Chat access
+
+Opening chat starts `codex app-server --listen stdio://` in your project under your account. The CLI can read files and contact your configured model provider. Sending a prompt can incur usage charges. Quackie requests a read-only sandbox with on-request approvals. It declines wider write grants and patches it cannot display in full. The packaged page receives presentation data and sends chat actions to the extension.
+
+The completion exclusions below apply to DeepSeek requests only. They do not restrict the Codex CLI or text you attach to chat.
+
+## Inline completions and Next Edit
+
+Completions work without the Codex CLI. Review suggestions before accepting them with **Tab**.
+
+1. Run **Quackie: Edit ignore patterns** if you want to exclude files before enabling automatic completion. Review the project permission prompt. Requests send code to DeepSeek and may incur [usage charges](https://api-docs.deepseek.com/quick_start/pricing/).
+2. Run **Quackie: Set DeepSeek API key**. Paste the key into Quack’s masked field. Quack checks it on the first request.
+3. Choose **Settings → Project tools → Inline hint provider → Quackie**. Make sure **Inline hints** is on under **Settings → Editor**.
 
 Enter the key once. Each additional project needs its own approval and provider selection. To pause requests in one project, switch to **Local words only**. To revoke access there, turn off **Allow in this project** in the extension settings.
 
-## While typing
+### While typing
 
 Quack waits 250 ms after an edit. If you type part of a suggested completion, Quackie can reuse the rest. Local words stay available while you wait for DeepSeek.
 
@@ -36,9 +61,9 @@ To try it without a previous snapshot, press **Ctrl+Alt+Space** at the end of a 
 
 ![Next Edit updates two uses after a rename](assets/quackie-next-edit.png)
 
-These screenshots show Quack with simulated DeepSeek responses. Actual suggestions vary. Quackie rejects incomplete responses and limits replacements to the editable region. Automatic requests pause for 30 seconds after a service error.
+Screenshots use simulated responses. Actual suggestions vary. Quackie rejects incomplete responses and limits replacements to the editable region. Automatic requests pause for 30 seconds after a service error.
 
-## Code and credentials
+### Completion data and credentials
 
 - **Context.** Quack grants access to open documents. Quackie reads the active draft around the cursor, up to 300 lines above and 300 below. It keeps the nearest complete lines within 16,000 characters on each side, including the current line on that side. It sends no project paths, other tabs or previous snapshots.
 - **Network.** Each suggestion uses at most one request to `api.deepseek.com`. [Fill in the middle](https://api-docs.deepseek.com/guides/fim_completion/) sends the code before and after a gap to `/beta/completions`. [Next Edit](https://api-docs.deepseek.com/api/create-chat-completion/) sends a small editable region and nearby context to `/chat/completions`. Both use `deepseek-flash`.
@@ -54,8 +79,9 @@ Use `quack-ext` from the same API 8 build as Quack.
 ```sh
 bun install --frozen-lockfile
 quack-ext types .
+bun run build
 quack-ext check . --json
 quack-ext test . --json
 ```
 
-The test editor simulates accounts and HTTP responses. The tests need no API key or network. Run **Extensions: Reload** in Quack after editing the TypeScript.
+The build inlines the chat UI and duck icon into `dist/index.html`. Commit that file with UI changes. The test editor simulates accounts, HTTP responses, WebViews and the CLI. The tests need no API key or network. Run **Extensions: Reload** in Quack after editing the TypeScript.

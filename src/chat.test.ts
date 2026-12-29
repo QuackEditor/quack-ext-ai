@@ -1,0 +1,114 @@
+import { assert, editor, provideHints, run, test } from "quack/test"
+import type { FakeWebView } from "quack/test"
+import type { State } from "./shared"
+
+async function snapshot(page: FakeWebView) {
+  // Rendering is coalesced on a short timer.
+  await new Promise<void>(resolve => setTimeout(resolve, 80))
+  return page.messages.at(-1) as State
+}
+
+async function startChat() {
+  await run("chat")
+  const page = editor.webView("chat")!
+  assert.equal(page.program, "codex")
+  await page.output({ id: 1, result: { userAgent: "test" } })
+  assert.equal(page.input.slice(1), [
+    { method: "initialized" },
+    { method: "thread/start", id: 2, params: { approvalPolicy: "on-request", sandbox: "read-only", ephemeral: true } },
+  ])
+  await page.output({ id: 2, result: { thread: { id: "thread" }, model: "test", sandbox: { type: "readOnly" } } })
+  return page
+}
+
+test("a move in the middle of a response keeps the draft context, thread and process", async () => {
+  const page = await startChat()
+  editor.setDocument("test.txt", "one two", {
+    selection: { start: { line: 0, character: 4 }, end: { line: 0, character: 7 } },
+  })
+  await page.postMessage({ type: "attach" })
+  assert.equal(page.input.length, 3)
+  await page.postMessage({ type: "send", text: "Explain" })
+  assert.equal(page.input[3], { id: 3, method: "turn/start", params: {
+    threadId: "thread", input: [{ type: "text", text: "Explain\n\nSelected text:\ntwo", text_elements: [] }],
+  } })
+  await page.output({ id: 3, result: { turn: { id: "turn" } } })
+  const delta = (delta: string) => page.output({
+    method: "item/agentMessage/delta", params: { threadId: "thread", turnId: "turn", itemId: "answer", delta },
+  })
+  await delta("part ")
+  await run("chatTab")
+  assert.equal(page.location, "tab")
+  await delta("two")
+  assert.equal((await snapshot(page)).lines.at(-1)?.text, "part two")
+  await run("chat")
+  assert.equal(page.location, "right")
+  assert.ok(page === editor.webView("chat"))
+  await page.postMessage({ type: "stop" })
+  assert.equal(page.input.length, 5)
+  assert.equal(page.input[4], { id: 4, method: "turn/interrupt", params: { threadId: "thread", turnId: "turn" } })
+  await page.output({ method: "turn/completed", params: { threadId: "thread", turn: { id: "turn", status: "interrupted" } } })
+  assert.equal((await snapshot(page)).status, "ready")
+  page.close()
+  assert.equal(page.program, undefined)
+})
+
+test("approval is explicit, scoped and single use", async () => {
+  const page = await startChat()
+  await page.postMessage({ type: "send", text: "Review" })
+  await page.output({ id: 3, result: { turn: { id: "t" } } })
+  const request = { method: "item/commandExecution/requestApproval", id: 9,
+    params: { threadId: "thread", turnId: "t", command: "git status" } }
+  await page.output(request)
+  await run("chatTab")
+  assert.equal((await snapshot(page)).approval?.detail, "git status")
+  await page.postMessage({ type: "decide", id: 8, allow: true })
+  await page.postMessage({ method: "turn/start", params: {} })
+  assert.equal(page.input.length, 4)
+  await page.postMessage({ type: "decide", id: 9, allow: false })
+  await page.postMessage({ type: "decide", id: 9, allow: true })
+  assert.equal(page.input.slice(4), [{ id: 9, result: { decision: "decline" } }])
+  await page.output({ ...request, id: 10, params: { ...request.params, threadId: "other" } })
+  assert.equal(page.input.at(-1), { id: 10, result: { decision: "decline" } })
+})
+
+test("file approvals show the change and reject wider grants", async () => {
+  const page = await startChat()
+  await page.postMessage({ type: "send", text: "Suggest a fix" })
+  await page.output({ id: 3, result: { turn: { id: "t" } } })
+  const params = { threadId: "thread", turnId: "t", itemId: "patch" }
+  await page.output({ method: "item/started", params: { ...params, item: {
+    id: "patch", type: "fileChange", changes: [{ path: "test.txt", diff: "-old\n+new" }],
+  } } })
+  const method = "item/fileChange/requestApproval"
+  await page.output({ method, id: "grant", params: { ...params, grantRoot: "/tmp" } })
+  assert.equal(page.input.at(-1), { id: "grant", result: { decision: "decline" } })
+  await page.output({ method, id: "once", params })
+  assert.equal((await snapshot(page)).approval?.detail, "test.txt\n-old\n+new")
+  await page.postMessage({ type: "decide", id: "once", allow: true })
+  assert.equal(page.input.at(-1), { id: "once", result: { decision: "accept" } })
+})
+
+test("completion does not start Codex or share drafts with a live chat", async () => {
+  editor.signIn("deepseek", { name: "DeepSeek", server: "api.deepseek.com" })
+  const pos = { line: 0, character: 5 }
+  editor.setDocument("tabs.go", "a.tab", { selection: { start: pos, end: pos } })
+  const respond = () => editor.respond("POST", "https://api.deepseek.com/beta/completions", {
+    body: { choices: [{ text: "Row()", finish_reason: "stop" }] },
+  })
+  respond()
+  assert.equal(await provideHints("go"), [{ text: "Row()" }])
+  assert.equal(editor.webView("chat"), undefined)
+  const page = await startChat()
+  await page.postMessage({ type: "send", text: "Review my changes" })
+  await page.output({ id: 3, result: { turn: { id: "turn" } } })
+  respond()
+  assert.equal(await provideHints("go", "manual"), [{ text: "Row()" }])
+  assert.equal(page.input.length, 4)
+  assert.ok(!JSON.stringify(page.input).includes("a.tab"))
+  assert.ok(!editor.requests[1]!.body.includes("Review my changes"))
+  assert.equal((await snapshot(page)).status, "working")
+  page.close()
+  respond()
+  assert.equal(await provideHints("go", "manual"), [{ text: "Row()" }])
+})

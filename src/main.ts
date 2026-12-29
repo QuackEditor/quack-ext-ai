@@ -1,4 +1,5 @@
-import { accounts, commands, inlineHints, ui, type InlineHintContext, type InlineHint } from "quack"
+import { Chat } from "./chat"
+import { accounts, commands, inlineHints, ui, webviews, type WebView, type InlineHintContext, type InlineHint } from "quack"
 import { fill, frame, gapAt, recentChange, reusable, rewrite, route, type Change, type Frame } from "./completion"
 import { complete, failure } from "./deepseek"
 import { editPatterns, excluded, patterns } from "./privacy"
@@ -15,6 +16,35 @@ interface Snapshot {
 }
 
 export function activate(): void {
+  registerChat()
+  registerCompletions()
+}
+
+function registerChat(): void {
+  const sessions = new Map<WebView, Chat>()
+  webviews.register("chat", {
+    async onOpen(_, view) {
+      const current = sessions.get(view)
+      if (current) return current.refresh()
+      const chat = new Chat(view)
+      sessions.set(view, chat)
+      view.onDispose(() => {
+        sessions.delete(view)
+        chat.dispose()
+      })
+      await chat.connect()
+    },
+    onMessage(ctx, view, action) {
+      return sessions.get(view)?.act(ctx, action)
+    },
+  })
+  commands.register("chat", { async run(ctx) { await ctx.showWebView("chat") } })
+  commands.register("chatTab", {
+    async run(ctx) { await ctx.showWebView("chat", { location: "tab" }) },
+  })
+}
+
+function registerCompletions(): void {
   // One extension instance per project. Keep only the most recent window
   // in each of a few drafts. No code, history or responses go into storage.
   const history = new Map<string, Snapshot>()

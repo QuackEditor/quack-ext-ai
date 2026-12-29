@@ -1,0 +1,8 @@
+const result = await Bun.build({ entrypoints: ["ui/chat.ts"], target: "browser", format: "iife" })
+if (!result.success) throw new AggregateError(result.logs, "Chat build failed")
+const html = await Bun.file("ui/index.html").text()
+const css = await Bun.file("ui/chat.css").text()
+const script = await result.outputs[0].text()
+const icon = "data:image/svg+xml;base64," + Buffer.from(await Bun.file("assets/quackie.svg").arrayBuffer()).toString("base64")
+const page = html.replace("/* CSS */", () => css).replaceAll("QUACKIE_ICON", icon).replace("/* JS */", () => script)
+await Bun.write("dist/index.html", page)

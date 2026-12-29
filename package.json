@@ -1,5 +1,10 @@
 {
   "private": true,
-  "scripts": { "types": "tsc -p ." },
-  "devDependencies": { "typescript": "^7.1.2" }
+  "scripts": {
+    "types": "tsc -p . && tsc -p ui",
+    "build": "bun run types && bun build.ts"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2"
+  }
 }
