@@ -65,8 +65,13 @@ export function align(prompt: string, suffix: string, text: string, language: st
   const previous = blank ? lines.reverse().find(line => line.trim()) ?? "" : left
   const opens = (s: string) => /[({\[]$/.test(s) || (python && block.test(s))
   let indent = leading(previous)
-  if (blank && left && !opens(previous.trim())) indent = left
   let prev = previous.trim()
+  if (blank && left && left !== indent && !opens(prev)) {
+    // Between a closed block and its next sibling, both neighbors tell
+    // us the right depth even if the draft already has an extra tab.
+    const following = suffix.split("\n").find(line => line.trim())
+    if (prev !== "}" || !following || leading(following) !== indent) indent = left
+  }
   const rows = (blank || next ? text.replace(/^(?:[ \t]*\n)+/, "") : text).split("\n")
   if (rows.length > 201) return unchanged
   // In Python the model's relative indentation signals when a suite ends.

@@ -320,3 +320,17 @@ test("leave inline expressions, literal contents and non-code text alone", () =>
   assert.equal(suggestion("x := \x60line\n  |", "    indent"), { text: "    indent" })
   assert.equal(suggestion("  |", "    body", "markdown"), { text: "    body" })
 })
+
+test("align selectTab's new if with the surrounding loop and assignment", () => {
+  const before = "func (a *app) selectTab(i int) {\n\ta.Active = i\n\tlast := 0\n" +
+    "\tfor _, t := range a.Tabs {\n\t\tlast = max(last, t.Used)\n\t}\n"
+  const after = "\n\ta.Tabs[i].Used = last + 1\n}"
+  const block = "\tif a.nav.trim(a.Tabs[i].Name) {\n\t\ta.nav.save()\n\t}"
+  for (const prefix of ["", "\t", "\t\t"]) {
+    const hint = suggestion(before + prefix + "|" + after, block, "go", "\t")
+    if (!hint) throw new Error("Missing selectTab hint")
+    const keep = hint.range?.start.character ?? prefix.length
+    assert.equal(prefix.slice(0, keep) + hint.text, block)
+    if (prefix === "\t") assert.equal(hint.range, undefined)
+  }
+})
