@@ -32,7 +32,7 @@ Quackie renders Markdown as Codex replies. Click a file link to open it in a Qua
 
 Click **New chat** (+) to start another conversation, even while a reply is running. There is only one unsent chat. Clicking + again returns to it with its draft and selection. Click the chat title at the top left to switch between chats or search this project’s titles. Running chats appear first. **!** means a chat needs approval and **●** marks an unread reply. Stop and approval buttons apply to the displayed chat. Concurrent chats work in the same project folder and can edit the same files.
 
-Click **×** in the header or chat list to close an open chat. Stop a running reply first. Quackie asks before discarding an unsent draft or attachment. Saved chats leave **Open** and remain in history. Select one to resume it in **Read-only** mode.
+Click **×** in the header or chat list to close an open chat. Stop a running reply first. Quackie asks before discarding an unsent draft or attachment. Saved chats leave **Open** and remain in history. Select one to resume it with the current project permissions.
 
 Use the pencil to rename a chat or the archive button to hide an idle chat. Open **Archived** to restore it. Archiving only changes the Quackie list. Codex keeps the conversation.
 
@@ -48,7 +48,7 @@ Counts return when you reopen the project, even with the panel closed. Checking 
 
 You can close the Quackie panel or tab, reload extensions or quit Quack while replies are running. Reopen Quackie in the same project to reconnect to all running chats. If a chat finishes while you’re away, its reply is in history. If Codex needs your approval, it waits for you to return. Requests that Quackie cannot safely display are still declined.
 
-Quack asks you to review the new background permission once per project. **The current turn keeps its access while you’re away**, including Full access if selected. Click **Stop** before closing to cancel a turn. After reconnecting, follow-up messages use the chat’s saved permission setting. Revoking the project permission stops the worker.
+Quack asks you to review the new background permission once per project. **The current turn keeps its access while you’re away**, including Full access if selected. Click **Stop** before closing to cancel a turn. After reconnecting, follow-up messages use the project’s saved permission setting. Revoking the project permission stops the worker.
 
 Switching chats, **Move to Tab** and **Dock Right** preserve drafts and selections. Closing the view discards unsent drafts and selections. The local worker exits shortly after the last detached turn finishes. A machine reboot or a terminated Codex process ends live work. Saved conversations can still be resumed.
 
@@ -58,7 +58,7 @@ Codex saves sent messages, including attached code, in its local history. Quacki
 
 Opening chat starts `codex app-server --listen stdio://` in your project under your account. The CLI can read files and contact your configured model provider. Sending a prompt can incur usage charges. The packaged page receives presentation data and sends chat actions to the extension.
 
-Use the permissions button beside the paperclip between turns. Each new chat starts in **Read-only**. Changes apply to the next message. Saved chats remember their setting, including **Full access**, across restarts. Closing a chat with **×** or archiving it resets access to **Read-only**.
+Use the permissions button beside the paperclip between turns. The setting starts at **Read-only** and applies to all chats in the project, including new and reopened chats. Quackie remembers it across restarts, including **Full access**. Changes apply to the next message and leave running turns unchanged.
 
 | Mode | What Codex can do |
 | --- | --- |

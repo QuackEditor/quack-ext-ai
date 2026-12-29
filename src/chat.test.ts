@@ -222,7 +222,7 @@ test("using the initial model remembers it even without opening the picker", asy
   assert.equal((await snapshot(reopened)).effort, "medium")
 })
 
-test("permission modes apply per turn, require full access confirmation and reset on new chat", async () => {
+test("permission modes apply per turn, require full access confirmation and carry over to new chats", async () => {
   const page = await startChat()
   let id = 4
   async function turn(mode: string, sandbox: string, reviewer = "user", approval = "on-request") {
@@ -240,13 +240,29 @@ test("permission modes apply per turn, require full access confirmation and rese
   editor.answer("Cancel")
   await turn("full", "workspaceWrite")
   await turn("auto", "workspaceWrite", "auto_review")
-  editor.answer("Allow full access for this chat")
+  editor.answer("Allow full access for all chats in this project")
   await turn("full", "dangerFullAccess", "user", "never")
   await turn("read", "readOnly")
   await turn("invalid", "readOnly")
   await page.postMessage({ type: "permission", mode: "ask" })
   await page.postMessage({ type: "new" })
+  assert.equal((await snapshot(page)).permission, "ask")
+  await page.output({ id, result: { thread: { id: "second" }, sandbox: { type: "readOnly" } } })
+  await page.postMessage({ type: "permission", mode: "read" })
+  await page.postMessage({ type: "switch", target: 1 })
   assert.equal((await snapshot(page)).permission, "read")
+})
+
+test("project permissions survive restart before the first message", async () => {
+  const page = await startChat()
+  editor.answer("Allow full access for all chats in this project")
+  await page.postMessage({ type: "permission", mode: "full" })
+  page.close()
+  const reopened = await startChat()
+  assert.equal((await snapshot(reopened)).permission, "full")
+  await reopened.postMessage({ type: "permission", mode: "read" })
+  reopened.close()
+  assert.equal((await snapshot(await startChat())).permission, "read")
 })
 
 test("command groups track parallel completions, messages and interruptions", async () => {
@@ -311,7 +327,7 @@ test("parallel turns route out-of-order replies, approvals, interrupts and unrea
     params: { threadId: "thread", turnId: "a", command: "git status" } })
   const active = await snapshot(page)
   assert.equal(active.lines, [{ role: "you", text: "Second" }])
-  assert.equal([active.permission, active.running, active.waiting, active.approval], ["read", 1, 1, null])
+  assert.equal([active.permission, active.running, active.waiting, active.approval], ["ask", 1, 1, null])
   await page.postMessage({ type: "decide", id: 123, allow: true })
   assert.equal(page.input.length, 8)
   await page.postMessage({ type: "switch", target: first })
@@ -333,7 +349,7 @@ test("reopen the last selected thread, load earlier messages and continue with s
   await page.postMessage({ type: "send", text: "Original" })
   await page.output({ method: "turn/completed", params: { threadId: "thread", turn: { id: "a", status: "completed" } } })
   const first = (await snapshot(page)).key
-  editor.answer("Allow full access for this chat")
+  editor.answer("Allow full access for all chats in this project")
   await page.postMessage({ type: "permission", mode: "full" })
   editor.answer("Project review")
   await page.postMessage({ type: "rename", target: first })
@@ -428,7 +444,7 @@ test("New chat reuses the only unsent thread even while connecting and preserves
   assert.equal(page.input.at(-1), { id: 7, method: "thread/unsubscribe", params: { threadId: "blank" } })
 })
 
-test("closing the last saved chat leaves one blank and allows a read-only resume", async () => {
+test("closing the last saved chat leaves one blank and retains project permissions", async () => {
   const page = await startChat()
   const first = (await snapshot(page)).key
   await page.postMessage({ type: "permission", mode: "ask" })
@@ -438,6 +454,7 @@ test("closing the last saved chat leaves one blank and allows a read-only resume
   assert.equal(page.input[5], { id: 5, method: "thread/unsubscribe", params: { threadId: "thread" } })
   await page.output({ id: 6, result: { thread: { id: "blank" }, sandbox: { type: "readOnly" } } })
   const state = await snapshot(page)
+  assert.equal(state.permission, "ask")
   assert.equal(state.sessions.map(e => [e.title, e.open]), [["New chat", true], ["Saved", false]])
   await page.postMessage({ type: "new" })
   await page.postMessage({ type: "close", target: state.key })

@@ -29,7 +29,6 @@ export class Session {
   loading = false
   private override = false
   private turn = ""
-  private rejoined = false
   private skipTurn?: string
 
   private selection = ""
@@ -51,7 +50,6 @@ export class Session {
   rejoin(p: Fields) {
     const s = this.state
     this.thread = text(p.threadId)
-    this.rejoined = true
     this.turn = text(p.turnId)
     s.status = p.stopping ? "stopping" : "working"
     s.cwd = text(p.cwd)
@@ -149,8 +147,7 @@ export class Session {
     this.answers.clear()
     this.patches.clear()
     this.approvals = []
-    if (this.rejoined) this.state.permission = this.chat.permission(this)
-    this.rejoined = false
+    this.state.permission = this.chat.permission
     this.state.status = this.thread ? "ready" : "offline"
   }
 
@@ -166,7 +163,7 @@ export class Session {
   }
 
   async open(thread: string) {
-    this.state.permission = this.chat.permission(this)
+    this.state.permission = this.chat.permission
     this.state.status = "connecting"
     this.state.error = ""
     this.refresh()
@@ -253,11 +250,11 @@ export class Session {
             const thread = this.thread
             const confirmed = await ctx.pick([
               { label: "Cancel", value: false },
-              { label: "Allow full access for this chat", value: true },
-            ], { title: "Allow commands, file changes anywhere and internet access without approval? This chat will remember full access across restarts." })
+              { label: "Allow full access for all chats in this project", value: true },
+            ], { title: "Allow commands, file changes anywhere and internet access without approval? This applies to all chats in this project across restarts." })
             if (!confirmed || !this.chat.selected(this) || thread !== this.thread || s.status !== "ready") return
           }
-          await this.chat.setPermission(this, mode)
+          await this.chat.setPermission(mode)
         } else if (a.type === "attach") {
           const content = (await ctx.readSelections().catch(() => [])).filter(Boolean).join("\n")
           if (!content) throw Error("Select text in the editor with Quackie docked on the right.")
