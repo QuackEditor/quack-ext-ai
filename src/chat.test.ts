@@ -247,3 +247,32 @@ test("permission modes apply per turn, require full access confirmation and rese
   await page.postMessage({ type: "new" })
   assert.equal((await snapshot(page)).permission, "read")
 })
+
+test("command groups track parallel completions, messages and interruptions", async () => {
+  const page = await startChat()
+  await page.postMessage({ type: "send", text: "Check" })
+  await page.output({ id: 4, result: { turn: { id: "turn" } } })
+  const command = (id: string, status = "inProgress", exitCode = 0) => page.output({
+    method: status === "inProgress" ? "item/started" : "item/completed",
+    params: { threadId: "thread", turnId: "turn", item: { type: "commandExecution", id, command: "echo " + id, status, exitCode } },
+  })
+  await command("a")
+  await command("b")
+  await command("c")
+  await command("b", "completed")
+  const running = (await snapshot(page)).lines.slice(1)
+  assert.equal(running.map(line => line.role === "command" && [line.group, line.status]),
+    [[1, "running"], [1, "completed"], [1, "running"]])
+  await page.output({ method: "item/agentMessage/delta", params: {
+    threadId: "thread", turnId: "turn", itemId: "answer", delta: "Next step",
+  } })
+  await command("d")
+  await command("c", "failed", 2)
+  await command("a", "declined")
+  await page.output({ method: "turn/completed", params: {
+    threadId: "thread", turn: { id: "turn", status: "interrupted" },
+  } })
+  const lines = (await snapshot(page)).lines
+  assert.equal(lines.map(line => line.role === "command" ? [line.group, line.status] : line.text),
+    ["Check", [1, "declined"], [1, "completed"], [1, "failed"], "Next step", [2, "stopped"], "Stopped"])
+})

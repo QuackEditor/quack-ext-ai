@@ -158,3 +158,20 @@ textarea::placeholder, #attach { color: var(--muted) }
   #permission:is([value=ask], [value=auto])::after { content: attr(value); text-transform: capitalize }
 }
 @media (max-width: 320px) { #access #permission svg { display: none } }
+
+article.commands { color: var(--muted); white-space: normal; font-size: .95rem }
+.commands summary { display: flex; align-items: center; gap: .6em; width: fit-content; max-width: 100%; padding: .18em 0; cursor: pointer; list-style: none }
+.commands summary::-webkit-details-marker { display: none }
+.commands summary:hover { color: var(--quack-foreground, #dce1e8) }
+.commands summary span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.commands summary::before {
+  content: ''; width: 1.12em; height: 1.12em; flex: none; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'%3E%3Crect x='2' y='3' width='20' height='18' rx='4'/%3E%3Cpath d='m7 9 3 3-3 3m6 0h4'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.commands summary::after { content: ''; flex: none; width: .44em; height: .44em; border-right: 1.5px solid; border-bottom: 1.5px solid; transform: rotate(-45deg); margin-right: .25em }
+.commands details[open] summary::after { transform: rotate(45deg) translateY(-.1em) }
+.commands details > div { margin-left: .52em; border-left: 1px solid var(--edge); padding: .45em 0 .45em 1.1em }
+.commands div span { display: block; font-size: .84em; text-transform: capitalize }
+.commands .failed span { color: var(--quack-error, #ff897c) }
+.commands .running span { color: var(--accent) }
+.commands code { display: block; color: var(--quack-foreground, #dce1e8); background: none; padding: 0; white-space: pre-wrap }

@@ -1,6 +1,6 @@
 import { projectLink } from "./link"
 import { storage, type CommandContext, type Json, type WebProcess, type WebView } from "quack"
-import { supports, type Approval, type Favorite, type Line, type Permission, type State } from "./shared"
+import { supports, type Approval, type CommandLine, type Favorite, type Line, type Permission, type State } from "./shared"
 
 type Fields = { readonly [key: string]: Json }
 function fields(value?: Json): Fields {
@@ -46,6 +46,8 @@ export class Chat {
   private selection = ""
   private answers = new Map<string, Line>()
   private approvals: Approval[] = []
+  private group = 0
+  private commands = new Map<string, CommandLine>()
   private patches = new Map<string, string>()
   private timer?: number
   private posting = false
@@ -140,7 +142,29 @@ export class Chat {
     }
   }
 
+  private command(item: Fields, completed: boolean) {
+    const id = text(item.id)
+    if (!id) return
+    let line = this.commands.get(id)
+    if (!line) {
+      const previous = this.state.lines.at(-1)
+      const group = previous?.role === "command" ? previous.group : ++this.group
+      const command = text(item.command)
+      line = { role: "command", group, status: "running",
+        text: command.length > 2000 ? command.slice(0, 1999) + "…" : command }
+      this.line(line)
+      this.commands.set(id, line)
+    }
+    if (!completed) return
+    this.commands.delete(id)
+    if (typeof item.exitCode === "number") line.exitCode = item.exitCode
+    line.status = item.status === "declined" ? "declined" :
+      item.status === "failed" || line.exitCode ? "failed" : "completed"
+  }
+
   private resetTurn() {
+    for (const command of this.commands.values()) command.status = "stopped"
+    this.commands.clear()
     this.turn = ""
     this.answers.clear()
     this.patches.clear()
@@ -396,8 +420,10 @@ export class Chat {
         const patch = changes.map(change => text(change.path) + "\n" + text(change.diff)).join("\n")
         if (patch.length <= 6000 && this.patches.size < 16) this.patches.set(text(item.id), patch)
         this.line({ role: "tool", text: "Proposed edits · " + changes.map(change => text(change.path)).join(", ").slice(0, 500) })
-      } else if (method === "item/started" && item.type === "commandExecution") {
-        this.line({ role: "tool", text: "$ " + text(item.command).slice(0, 500) })
+      } else if ((method === "item/started" || method === "item/completed") && item.type === "commandExecution") {
+        if (s.status !== "working" && s.status !== "stopping") return
+        if (this.turn && p.turnId && p.turnId !== this.turn) return
+        this.command(item, method === "item/completed")
       } else if (method === "serverRequest/resolved") {
         this.approvals = this.approvals.filter(a => a.id !== p.requestId)
       } else return

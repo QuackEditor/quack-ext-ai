@@ -22,6 +22,8 @@ Click the model beside Send to adjust reasoning effort. Click the model name in 
 
 Click the star to save the current model and effort together. Pick a favorite above the slider to switch both settings for your next message, even while Codex is replying. Click the filled star to remove that combination. Favorites and the last selection are shared across projects.
 
+Consecutive commands share a collapsed row that updates as they run. Expand it to see each command and its status.
+
 Quackie renders Markdown as Codex replies. Click a file link to open it in a Quack tab. Paths are relative to the project root. Absolute paths inside the project also work. Links such as `src/chat.ts#L42` and `src/chat.ts:42:3` jump to the specified location. External URLs remain text.
 
 ![Quackie chat with project and code review prompts](assets/quackie-chat.png)

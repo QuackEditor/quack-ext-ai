@@ -1,4 +1,11 @@
-export type Line = { role: "you" | "codex" | "tool", text: string }
+export type CommandLine = {
+  role: "command"
+  group: number
+  text: string
+  status: "running" | "completed" | "failed" | "declined" | "stopped"
+  exitCode?: number
+}
+export type Line = CommandLine | { role: "you" | "codex" | "tool", text: string }
 export type Approval = { id: string | number, label: string, detail: string }
 export type Model = { id: string, name: string, efforts: string[], defaultEffort: string, isDefault?: boolean }
 export type Favorite = { model: string, effort: string }

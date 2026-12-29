@@ -1,3 +1,4 @@
+import { conversation, renderCommands } from "./commands"
 import { updatePicker } from "./picker"
 import { renderMarkdown } from "./markdown"
 import type { State, Action, Permission } from "../src/shared"
@@ -18,6 +19,7 @@ const main = $("main")
 const log = $("#lines")
 let state: State | undefined
 let pending = ""
+let previous = conversation([])
 
 const access = $("#access")
 const permission = button("permission")
@@ -84,15 +86,27 @@ window.quack.onMessage(s => {
     stopping: "Stopping…", offline: "Disconnected",
   })[s.status]
   $("#welcome").hidden = s.lines.length > 0
-  while (log.children.length > s.lines.length) log.lastElementChild!.remove()
-  s.lines.forEach((line, i) => {
-    const old = state?.lines[i]
-    if (old?.role === line.role && old.text === line.text) return
+  const rows = conversation(s.lines)
+  // Trimming old history can shift an expanded group to a different row.
+  const expanded = new Set(Array.from(log.querySelectorAll<HTMLDetailsElement>("details[open]"), d => d.dataset.group!))
+  while (log.children.length > rows.length) log.lastElementChild!.remove()
+  rows.forEach((line, i) => {
+    const old = previous[i]
     const row = log.children[i] as HTMLElement || log.appendChild(document.createElement("article"))
+    if (Array.isArray(line)) {
+      if (Array.isArray(old) && old.length === line.length && line.every((c, j) =>
+        c.group === old[j]!.group && c.text === old[j]!.text && c.status === old[j]!.status &&
+        c.exitCode === old[j]!.exitCode)) return
+      row.className = "commands"
+      renderCommands(row, line, expanded)
+      return
+    }
+    if (old && !Array.isArray(old) && old.role === line.role && old.text === line.text) return
     row.className = line.role
     if (line.role === "codex") renderMarkdown(row, line.text, s.cwd)
     else row.textContent = line.text
   })
+  previous = rows
   $("#approval").hidden = !s.approval
   if (s.approval) {
     $("#approval strong").textContent = s.approval.label
