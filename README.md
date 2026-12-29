@@ -8,7 +8,7 @@ Your AI companion.
 
 Open a local project with **Quack extension API 8**. Find **Quackie** in **Settings → Extensions** and choose **Install**. For a checkout, use **Extensions: Load Folder** and select the repository root. Press **Ctrl+Shift+P** to run commands.
 
-**Upgrading from Quack AI or Codex?** Quackie keeps the `quack.ai` ID, DeepSeek key and project ignore patterns. Review the expanded permissions in each project, including permission to run the Codex CLI. If you have the standalone Codex extension, finish any active chat before removing it. Keep the CLI installed. Quackie uses the same Codex login.
+**Upgrading from an earlier version?** Quackie now uses the extension ID `quack.quackie`. Quack treats it as a new installation. Finish any active chats and copy your project ignore patterns before uninstalling the old `quack.ai` or standalone Codex extension. Keep the Codex CLI and its login. Review project permissions, restore your exclusions and set your DeepSeek key again before selecting the new inline hint provider.
 
 ## Chat with Quackie
 
