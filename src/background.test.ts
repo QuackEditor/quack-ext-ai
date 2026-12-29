@@ -6,7 +6,9 @@ import { fields } from "./wire"
 test("two live turns survive detach with fresh request IDs and one pending decision", () => {
   const handle = createAdapter()
   const sent: Json[] = [], posted: Json[] = []
-  const port = { send: (msg: Json) => sent.push(msg), post: (msg: Json) => posted.push(msg) }
+  const updates: Json[] = []
+  const port = { savedStatus: () => null, setStatus: (counts: Json) => { updates.push(counts); return true },
+    send: (msg: Json) => sent.push(msg), post: (msg: Json) => posted.push(msg) }
   const input = (message: Json) => handle({ type: "input", message }, port)
   const output = (message: Json) => handle({ type: "output", message }, port)
   const attach = () => {
@@ -28,7 +30,9 @@ test("two live turns survive detach with fresh request IDs and one pending decis
   const params = { threadId: "b", turnId: "b", itemId: "msg" }
   for (const delta of ["one ", "two"]) output({ method: "item/agentMessage/delta", params: { ...params, delta } })
   const approval = { method: "item/commandExecution/requestApproval", id: 1, params: { ...params, command: "git status" } }
+  assert.equal(updates.at(-1), { running: 2, approvals: 0 })
   assert.ok(output(approval))
+  assert.equal(updates.at(-1), { running: 1, approvals: 1 })
   assert.equal(sent.length, count)
   assert.equal(posted, [])
   attach()
@@ -49,6 +53,7 @@ test("two live turns survive detach with fresh request IDs and one pending decis
   input(decision)
   input(decision)
   assert.equal(sent.slice(count + 1), [decision])
+  assert.equal(updates.at(-1), { running: 2, approvals: 0 })
   assert.ok(handle({ type: "detach" }, port))
   const complete = (id: string) => output({ method: "turn/completed", params: { threadId: id, turn: { id } } })
   assert.ok(complete("a"))
@@ -56,4 +61,37 @@ test("two live turns survive detach with fresh request IDs and one pending decis
   attach()
   assert.equal(posted.map(m => fields(m).method ?? fields(m).id), ["quackie/rejoin", "item/agentMessage/delta", 1])
   assert.equal(complete("b"), false)
+})
+
+test("only successful unseen replies survive worker exit and late acknowledgements", () => {
+  const updates: Json[] = [], posted: Json[] = [], sent: Json[] = []
+  const handle = createAdapter()
+  const port = {
+    savedStatus: () => ({ a: "old", b: "other" }),
+    setStatus: (counts: Json) => { updates.push(counts); return true },
+    post: (msg: Json) => posted.push(msg), send: (msg: Json) => sent.push(msg),
+  }
+  const input = (message: Json) => handle({ type: "input", message }, port)
+  const output = (message: Json) => handle({ type: "output", message }, port)
+  handle({ type: "attach" }, port)
+  input({ method: "initialize", id: 1 })
+  output({ id: 1, result: {} })
+  assert.equal(posted[0], { id: 1, result: { unread: { a: "old", b: "other" } } })
+  input({ method: "thread/resume", id: 2, params: { threadId: "a" } })
+  output({ id: 2, result: { thread: { id: "a" } } })
+  input({ method: "turn/start", id: 3, params: { threadId: "a", input: [{ text: "Next" }] } })
+  assert.equal(updates.at(-1), { running: 1, approvals: 0, unread: { b: "other" } })
+  output({ id: 3, result: { turn: { id: "new" } } })
+  handle({ type: "detach" }, port)
+  assert.equal(output({ method: "turn/completed", params: { threadId: "a", turn: { id: "new", status: "completed" } } }), false)
+  assert.equal(updates.at(-1), { running: 0, approvals: 0, unread: { a: "new", b: "other" } })
+  handle({ type: "attach" }, port)
+  input({ method: "initialize", id: 1 })
+  const before = sent.length
+  const ack = (turnId: string) => input({ method: "quackie/seen", params: { threadId: "a", turnId } })
+  ack("old")
+  assert.equal(updates.length, 2)
+  ack("new")
+  assert.equal(updates.at(-1), { running: 0, approvals: 0, unread: { b: "other" } })
+  assert.equal(sent.length, before)
 })

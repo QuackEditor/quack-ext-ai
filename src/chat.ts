@@ -1,7 +1,9 @@
 import { storage, type CommandContext, type Json, type WebProcess, type WebView } from "quack"
 import { Session } from "./session"
 import { fields, text, type Fields } from "./wire"
-import { pageSize, type Favorite, type SessionRow, type State } from "./shared"
+import { pageSize, type Favorite, type Permission, type SessionRow, type State } from "./shared"
+
+export type Category = "running" | "approvals" | "unread"
 
 type Entry = {
   key: number
@@ -10,6 +12,7 @@ type Entry = {
   updated: number
   archived: boolean
   unread: boolean
+  revision?: string
   live?: Session
 }
 const indexKey = "chat.sessions"
@@ -31,6 +34,7 @@ export class Chat {
   private posting = false
   private dirty = false
   private closed = false
+  permission: Permission = "read"
   favorites: Favorite[] = []
   last?: Favorite
   saving: Promise<void>
@@ -40,7 +44,11 @@ export class Chat {
   private archived = false
   private offset = 0
 
-  constructor(private view: WebView) {
+  private lastMatch = new Map<Category, number>()
+  private markers = false
+
+  constructor(private view: WebView, private pending?: Category) {
+    view.onVisibilityChange(visible => { if (visible) this.refresh() })
     this.active = this.create()
     this.saving = Promise.all([
       this.loadFavorites().then(pairs => { this.favorites = pairs }),
@@ -59,6 +67,8 @@ export class Chat {
 
   private async restore() {
     const index = fields(await storage.project.get(indexKey))
+    const mode = index.permission
+    if (mode === "ask" || mode === "auto" || mode === "full") this.permission = mode
     if (!Array.isArray(index.entries)) return
     const seen = new Set<string>()
     for (const raw of index.entries) {
@@ -69,7 +79,6 @@ export class Chat {
       if (thread === index.selected && !entry.archived) {
         this.entries.delete(this.active.key)
         this.active = entry
-        entry.unread = false
       }
     }
   }
@@ -79,7 +88,7 @@ export class Chat {
     this.writes = this.writes.then(async () => {
       const entries = Array.from(this.entries.values()).filter(e => e.title && e.thread)
         .map(({ thread, title, updated, archived, unread, live }) => ({ thread, title, updated, archived, unread, running: !!live?.busy }))
-      await storage.project.set(indexKey, { selected: this.active.title ? this.active.thread : "", entries })
+      await storage.project.set(indexKey, { permission: this.permission, selected: this.active.title ? this.active.thread : "", entries })
       if (this.storageError) {
         this.storageError = ""
         this.refresh()
@@ -91,14 +100,78 @@ export class Chat {
     return this.writes
   }
 
-  async changed(session: Session, prompt?: string) {
+  async setPermission(mode: Permission) {
+    this.permission = mode
+    for (const { live } of this.entries.values()) {
+      if (live && !live.busy) live.state.permission = mode
+    }
+    await this.save()
+  }
+
+  async changed(session: Session, prompt?: string, completed?: string) {
     const entry = this.entries.get(session.key)
     if (!entry || entry.live !== session) return
     if (prompt && !entry.title) entry.title = prompt.replace(/\s+/g, " ").slice(0, 100)
     entry.updated = Date.now()
-    entry.unread = !prompt && entry !== this.active
+    entry.revision = completed
+    entry.unread = !!completed
     this.refresh()
     await this.save()
+  }
+
+  // The worker outlives the page. Its saved revisions distinguish a finished
+  // reply from an interrupted turn or an old "running" history checkpoint.
+  private restoreUnread(saved: Fields) {
+    const indexed = new Map(Array.from(this.entries.values(), e => [e.thread, e]))
+    for (const e of this.entries.values()) {
+      e.revision = undefined
+      e.unread = false
+    }
+    for (const [thread, revision] of Object.entries(saved)) {
+      if (!thread || typeof revision !== "string" || !revision) continue
+      const entry = indexed.get(thread) ?? this.create(thread, "Unread reply")
+      entry.revision = revision
+      entry.unread = true
+    }
+  }
+
+  private async seen(entry: Entry, revision: string) {
+    if (this.markers) {
+      try {
+        await this.write({ method: "quackie/seen", params: { threadId: entry.thread, turnId: revision } })
+      } catch {
+        this.storageError = "Could not mark the reply as read."
+        return
+      }
+    }
+    if (entry.revision !== revision) return
+    entry.revision = undefined
+    if (entry.unread) {
+      entry.unread = false
+      this.refresh()
+      await this.save()
+    }
+  }
+
+  private nextMatch(category: Category) {
+    const matches = Array.from(this.entries.values()).filter(e =>
+      category === "approvals" ? e.live?.approval :
+      category === "running" ? e.live?.busy && !e.live.approval : e.unread)
+    // Keep a stable order even if streaming events update chat summaries.
+    matches.sort((a, b) => b.updated - a.updated || b.key - a.key)
+    const previous = matches.findIndex(e => e.key === this.lastMatch.get(category))
+    const entry = matches[previous + 1] ?? matches[0]
+    if (entry) this.lastMatch.set(category, entry.key)
+    return entry
+  }
+
+  async cycle(category: Category) {
+    if (!this.connected) {
+      this.pending = category
+      return
+    }
+    const match = this.nextMatch(category)
+    if (match) await this.select(match)
   }
 
   async loadFavorites(): Promise<Favorite[]> {
@@ -166,8 +239,8 @@ export class Chat {
     let running = 0, waiting = 0, unread = 0
     for (const e of this.entries.values()) {
       if (e.live) openKeys.push(e.key)
-      if (e.live?.busy) running++
       if (e.live?.approval) waiting++
+      else if (e.live?.busy) running++
       if (e.unread) unread++
       const title = e.title || "New chat"
       if (e.archived !== this.archived || !title.toLowerCase().includes(this.query)) continue
@@ -207,7 +280,12 @@ export class Chat {
       this.dirty = false
       this.posting = true
       try {
+        const entry = this.active, revision = entry.revision
         await this.view.postMessage(this.snapshot())
+        if (revision && entry === this.active && this.view.visible && !this.closed &&
+            entry.revision === revision && entry.live?.displayedTurn === revision) {
+          await this.seen(entry, revision)
+        }
       } catch {
         // A recovering renderer requests a fresh snapshot in onOpen.
       } finally {
@@ -272,6 +350,11 @@ export class Chat {
 
   private async receive(m: Fields) {
     const id = m.id
+    if (m.method === "quackie/statusError") {
+      this.storageError = "Could not save unread replies for this project."
+      this.refresh()
+      return
+    }
     if (!this.connected && m.method === "quackie/rejoin") {
       const p = fields(m.params), thread = text(p.threadId)
       if (!thread) return
@@ -300,9 +383,20 @@ export class Chat {
           return
         }
         await this.write({ method: "initialized" })
+        const unread = fields(m.result).unread
+        this.markers = !!unread
+        if (unread) this.restoreUnread(fields(unread))
+        // Apply the original status click before opening or marking any other chat read.
+        const match = this.pending && this.nextMatch(this.pending)
+        this.pending = undefined
+        if (match && match !== this.active) {
+          if (this.active.live === session) this.active.live = undefined
+          if (!this.active.thread) this.entries.delete(this.active.key)
+          this.active = match
+          match.archived = false
+        }
         this.connected = true
-        // Previously running chats without a live worker finished while away.
-        if (this.threads.size) void this.save()
+        if (this.threads.size || match || unread) void this.save()
         if (!this.active.live?.busy) await this.open(this.active)
         for (const live of this.threads.values()) {
           if (live.busy) await live.loadRejoined()
@@ -343,7 +437,8 @@ export class Chat {
 
   private async select(entry: Entry) {
     this.active = entry
-    entry.unread = entry.archived = false
+    entry.archived = false
+    if (!entry.revision) entry.unread = false
     if (!entry.live || entry.live.state.status === "offline") await this.open(entry)
     this.refresh()
     await this.save()
@@ -379,8 +474,6 @@ export class Chat {
         await this.save()
       } else if (a.type === "archive" && !entry.live?.busy && entry.title) {
         entry.archived = !entry.archived
-        if (entry.live) entry.live.state.permission = "read"
-        entry.unread = false
         if (entry === this.active) {
           await this.select(this.otherOpen(entry) ?? this.blank())
         } else await this.save()

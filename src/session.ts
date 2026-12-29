@@ -23,12 +23,12 @@ export class Session {
     permission: "read", status: "connecting", models: [], model: "", effort: "", cwd: "", error: "", lines: [], attachment: "",
     sent: 0,
   }
+  displayedTurn = ""
   private thread = ""
   cursor = ""
   loading = false
   private override = false
   private turn = ""
-  private rejoined = false
   private skipTurn?: string
 
   private selection = ""
@@ -50,7 +50,6 @@ export class Session {
   rejoin(p: Fields) {
     const s = this.state
     this.thread = text(p.threadId)
-    this.rejoined = true
     this.turn = text(p.turnId)
     s.status = p.stopping ? "stopping" : "working"
     s.cwd = text(p.cwd)
@@ -148,8 +147,7 @@ export class Session {
     this.answers.clear()
     this.patches.clear()
     this.approvals = []
-    if (this.rejoined) this.state.permission = "read"
-    this.rejoined = false
+    this.state.permission = this.chat.permission
     this.state.status = this.thread ? "ready" : "offline"
   }
 
@@ -165,7 +163,7 @@ export class Session {
   }
 
   async open(thread: string) {
-    this.state.permission = "read"
+    this.state.permission = this.chat.permission
     this.state.status = "connecting"
     this.state.error = ""
     this.refresh()
@@ -252,11 +250,11 @@ export class Session {
             const thread = this.thread
             const confirmed = await ctx.pick([
               { label: "Cancel", value: false },
-              { label: "Allow full access for this chat", value: true },
-            ], { title: "Allow commands, file changes anywhere and internet access without approval?" })
+              { label: "Allow full access for all chats in this project", value: true },
+            ], { title: "Allow commands, file changes anywhere and internet access without approval? This applies to all chats in this project across restarts." })
             if (!confirmed || !this.chat.selected(this) || thread !== this.thread || s.status !== "ready") return
           }
-          s.permission = mode
+          await this.chat.setPermission(mode)
         } else if (a.type === "attach") {
           const content = (await ctx.readSelections().catch(() => [])).filter(Boolean).join("\n")
           if (!content) throw Error("Select text in the editor with Quackie docked on the right.")
@@ -337,6 +335,7 @@ export class Session {
         } else {
           const turns = this.skipTurn === undefined ? r.data : r.data.filter(raw =>
             this.skipTurn ? fields(raw).id !== this.skipTurn : fields(raw).status !== "inProgress")
+          if (!this.cursor && this.skipTurn === undefined) this.displayedTurn = text(fields(turns[0]).id)
           this.prepend(turns, text(r.nextCursor))
         }
         this.skipTurn = undefined
@@ -408,7 +407,8 @@ export class Session {
         if (turn.status === "failed") s.error = (text(fields(turn.error).message) || "Turn failed").slice(0, 1000)
         if (turn.status === "interrupted") this.line({ role: "tool", text: "Stopped" })
         this.resetTurn()
-        await this.chat.changed(this)
+        this.displayedTurn = turn.status === "completed" ? text(turn.id) : ""
+        await this.chat.changed(this, undefined, this.displayedTurn)
       } else if (method === "error" && !p.willRetry) {
         s.error = text(fields(p.error).message).slice(0, 1000)
       } else if (method === "item/agentMessage/delta" || (method === "item/completed" && item.type === "agentMessage")) {
