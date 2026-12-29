@@ -175,3 +175,15 @@ article.commands { color: var(--muted); white-space: normal; font-size: .95rem }
 .commands .failed span { color: var(--quack-error, #ff897c) }
 .commands .running span { color: var(--accent) }
 .commands code { display: block; color: var(--quack-foreground, #dce1e8); background: none; padding: 0; white-space: pre-wrap }
+
+@media (prefers-reduced-motion: no-preference) {
+  .commands summary .shining {
+    background: linear-gradient(90deg, currentColor 38%, var(--quack-foreground, #dce1e8) 50%, currentColor 62%) 100% 0 / 250% 100% no-repeat;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: command-shine 2s linear infinite;
+  }
+}
+@keyframes command-shine {
+  to { background-position: 0 0 }
+}

@@ -11,8 +11,7 @@ export function conversation(lines: Line[]) {
   return rows
 }
 
-function preview(commands: CommandLine[]) {
-  const running = commands.some(c => c.status === "running")
+function preview(commands: CommandLine[], running: boolean) {
   const stopped = commands.some(c => c.status === "stopped")
   const failed = commands.filter(c => c.status === "failed").length
   const declined = commands.filter(c => c.status === "declined").length
@@ -42,7 +41,9 @@ export function renderCommands(row: HTMLElement, commands: CommandLine[], expand
     row.replaceChildren(details)
   }
   const label = details.querySelector("span")!
-  const title = preview(commands)
+  const running = commands.some(c => c.status === "running")
+  label.classList.toggle("shining", running)
+  const title = preview(commands, running)
   if (label.textContent !== title) label.textContent = title
   commands.forEach((command, i) => {
     const entry = details.children[i + 1] || details.appendChild(document.createElement("div"))
