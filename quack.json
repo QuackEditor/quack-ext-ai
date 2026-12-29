@@ -13,7 +13,7 @@
   "icon": "assets/quackie.png",
   "screenshots": [
     "assets/quackie-completion.png",
-    "assets/quackie-chat.png",
+    "assets/quackie-start-panel.png",
     "assets/quackie-next-edit.png"
   ],
   "api": 8,

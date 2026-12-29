@@ -1,13 +1,10 @@
-import type { State, Action, Line } from "../src/shared"
-
-declare global {
-  interface Window {
-    quack: {
-      onMessage(fn: (message: State) => void): void
-      postMessage(action: Action): void
-    }
-  }
-}
+import { icon } from "./icons"
+import { conversation, renderCommands } from "./commands"
+import { updatePicker } from "./picker"
+import { renderMarkdown } from "./markdown"
+import type { State, Permission } from "../src/shared"
+import { post, selectSession } from "./bridge"
+import { updateHistory } from "./history"
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
 const button = (id: string) => $<HTMLButtonElement>("#" + id)
@@ -16,35 +13,43 @@ const main = $("main")
 const log = $("#lines")
 let state: State | undefined
 let pending = ""
+const drafts = new Map<number, { value: string, pending: string, sent: number, top?: number }>()
+let previous = conversation([])
 
-// Model output stays text. Only create a few explicit formatting elements.
-function render(row: HTMLElement, line: Line) {
-  row.replaceChildren()
-  row.className = line.role
-  if (line.role !== "codex") {
-    row.textContent = line.text
-    return
-  }
-  const fence = String.fromCharCode(96).repeat(3)
-  line.text.split(fence).forEach((part, i) => {
-    if (i % 2) {
-      const pre = document.createElement("pre")
-      pre.textContent = part.replace(/^[\w+#.-]*\n/, "").trimEnd()
-      row.append(pre)
-    } else {
-      for (const piece of part.split(/(\x60[^\x60\n]+\x60|\*\*[^*\n]+\*\*)/)) {
-        const n = piece.startsWith("**") && piece.endsWith("**") ? 2 :
-          piece.startsWith("\x60") && piece.endsWith("\x60") ? 1 : 0
-        if (!n) row.append(piece)
-        else {
-          const el = document.createElement(n === 1 ? "code" : "strong")
-          el.textContent = piece.slice(n, -n)
-          row.append(el)
-        }
-      }
-    }
-  })
+for (const el of document.querySelectorAll<HTMLElement>("[data-icon]")) {
+  el.replaceWith(icon(el.dataset.icon as Parameters<typeof icon>[0]))
 }
+
+const access = $("#access")
+const permission = button("permission")
+const menu = $("#permissions")
+const modes = menu.querySelectorAll("button")
+for (const mode of modes) mode.append(icon("check"))
+
+function showPermissions(open: boolean) {
+  menu.hidden = !open
+  permission.setAttribute("aria-expanded", String(open))
+  if (open) menu.querySelector<HTMLButtonElement>("[aria-pressed=true]")?.focus({ preventScroll: true })
+}
+permission.onclick = () => showPermissions(!!menu.hidden)
+for (const mode of modes) {
+  mode.onclick = () => {
+    showPermissions(false)
+    permission.focus()
+    post({ type: "permission", mode: mode.value as Permission })
+  }
+}
+access.onkeydown = event => {
+  if (event.key === "Escape") {
+    showPermissions(false)
+    permission.focus()
+  }
+}
+function dismissPermissions(event: Event) {
+  if (!menu.hidden && !access.contains(event.target as Node)) showPermissions(false)
+}
+document.addEventListener("pointerdown", dismissPermissions)
+document.addEventListener("focusin", dismissPermissions)
 
 function resize() {
   input.style.height = "auto"
@@ -52,25 +57,91 @@ function resize() {
   button("send").disabled = state?.status !== "ready" || !input.value.trim() || !!pending
 }
 
+function closeChat(target: number) {
+  const draft = target === state?.key ? input.value : drafts.get(target)?.value
+  post({ type: "close", target, draft: !!draft })
+}
+
+button("close").onclick = () => {
+  if (state) closeChat(state.key)
+}
+
 window.quack.onMessage(s => {
-  const follow = main.scrollHeight - main.clientHeight - main.scrollTop < 50 || s.sent !== state?.sent
-  if (pending && (s.sent !== state?.sent || s.error)) {
-    if (s.sent !== state?.sent && input.value === pending) input.value = ""
+  const switched = state?.key !== s.key
+  const bottom = main.scrollHeight - main.clientHeight - main.scrollTop < 50
+  const height = main.scrollHeight
+  const loadingEarlier = !switched && state?.older && s.lines.length > state.lines.length &&
+    s.sent === state.sent && s.status === "ready" && state.status === "ready"
+  const scroll = main.scrollTop
+  let sent = state?.sent
+  let top: number | undefined
+  if (switched) {
+    if (state) {
+      drafts.set(state.key, { value: input.value, pending, sent: state.sent, top: bottom ? undefined : main.scrollTop })
+      const saved = drafts.get(s.key)
+      input.value = saved?.value ?? ""
+      pending = saved?.pending ?? ""
+      sent = saved?.sent
+      top = saved?.top
+      showPermissions(false)
+      log.replaceChildren()
+      previous = []
+    }
+    selectSession(s.key)
+  }
+  for (const key of drafts.keys()) if (!s.openKeys.includes(key)) drafts.delete(key)
+  button("close").hidden = !s.closable
+  updateHistory(s, closeChat)
+  const follow = switched ? top === undefined : bottom || s.sent !== sent
+  if (pending && (s.sent !== sent || s.error)) {
+    if (s.sent !== sent && input.value === pending) input.value = ""
     pending = ""
+  }
+  if (switched || s.status !== state?.status || s.model !== state?.model || s.effort !== state?.effort ||
+      s.models.length !== state?.models.length || s.favorites.length !== state?.favorites.length ||
+      s.favorites.some((p, i) => p.model !== state?.favorites[i]?.model || p.effort !== state?.favorites[i]?.effort)) updatePicker(s)
+  permission.disabled = s.status !== "ready"
+  if (permission.disabled) showPermissions(false)
+  if (s.permission !== state?.permission) {
+    permission.value = s.permission
+    for (const mode of modes) {
+      mode.setAttribute("aria-pressed", String(mode.value === s.permission))
+      if (mode.value === s.permission) {
+        const label = mode.firstChild!.textContent!
+        permission.title = label
+        permission.setAttribute("aria-label", "Chat permissions, " + label)
+        $("#permission span").textContent = label
+      }
+    }
   }
   $("#status").className = s.status
   $("#status span").textContent = ({
-    connecting: "Connecting…", ready: s.model || "Ready", working: s.approval ? "Waiting for approval" : "Working…",
+    connecting: "Connecting…", ready: s.models.length ? "Ready" : s.model || "Ready", working: s.approval ? "Waiting for approval" : "Working…",
     stopping: "Stopping…", offline: "Disconnected",
   })[s.status]
+  $("#status").title = $("#status span").textContent!
   $("#welcome").hidden = s.lines.length > 0
-  while (log.children.length > s.lines.length) log.lastElementChild!.remove()
-  s.lines.forEach((line, i) => {
-    const old = state?.lines[i]
-    if (old?.role === line.role && old.text === line.text) return
+  const rows = conversation(s.lines)
+  // Trimming old history can shift an expanded group to a different row.
+  const expanded = new Set(Array.from(log.querySelectorAll<HTMLDetailsElement>("details[open]"), d => d.dataset.group!))
+  while (log.children.length > rows.length) log.lastElementChild!.remove()
+  rows.forEach((line, i) => {
+    const old = previous[i]
     const row = log.children[i] as HTMLElement || log.appendChild(document.createElement("article"))
-    render(row, line)
+    if (Array.isArray(line)) {
+      if (Array.isArray(old) && old.length === line.length && line.every((c, j) =>
+        c.group === old[j]!.group && c.text === old[j]!.text && c.status === old[j]!.status &&
+        c.exitCode === old[j]!.exitCode)) return
+      row.className = "commands"
+      renderCommands(row, line, expanded)
+      return
+    }
+    if (old && !Array.isArray(old) && old.role === line.role && old.text === line.text) return
+    row.className = line.role
+    if (line.role === "codex") renderMarkdown(row, line.text, s.cwd)
+    else row.textContent = line.text
   })
+  previous = rows
   $("#approval").hidden = !s.approval
   if (s.approval) {
     $("#approval strong").textContent = s.approval.label
@@ -79,26 +150,32 @@ window.quack.onMessage(s => {
   $("#error").hidden = !s.error
   $("#error span").textContent = s.error
   button("retry").hidden = s.status !== "offline"
-  button("new").disabled = button("attach").disabled = s.status !== "ready"
+  button("new").disabled = !s.connected
+  button("attach").disabled = s.status !== "ready"
+  button("older").hidden = !s.older
+  button("older").disabled = s.loading || s.status !== "ready"
   button("clear").hidden = !s.attachment
-  button("clear").textContent = s.attachment + "  ×"
+  $("#clear span").textContent = s.attachment
   button("send").hidden = s.status === "working" || s.status === "stopping"
   button("stop").hidden = !button("send").hidden
   button("stop").disabled = s.status === "stopping"
   state = s
   resize()
-  if (follow) main.scrollTop = main.scrollHeight
+  if (loadingEarlier) main.scrollTop = scroll + main.scrollHeight - height
+  else if (follow) main.scrollTop = main.scrollHeight
+  else if (top !== undefined) main.scrollTop = top
 })
 
+button("older").onclick = () => post({ type: "older" })
 for (const type of ["new", "stop", "retry", "attach", "clear"] as const) {
   button(type).onclick = () => {
-    window.quack.postMessage({ type })
+    post({ type })
     input.focus()
   }
 }
 for (const id of ["allow", "decline"]) {
   button(id).onclick = () => {
-    if (state?.approval) window.quack.postMessage({ type: "decide", id: state.approval.id, allow: id === "allow" })
+    if (state?.approval) post({ type: "decide", id: state.approval.id, allow: id === "allow" })
   }
 }
 for (const idea of document.querySelectorAll<HTMLButtonElement>("#ideas button")) {
@@ -120,7 +197,7 @@ input.form!.onsubmit = e => {
   e.preventDefault()
   if (button("send").disabled) return
   try {
-    window.quack.postMessage({ type: "send", text: input.value })
+    post({ type: "send", text: input.value })
     pending = input.value
     resize()
     input.focus()

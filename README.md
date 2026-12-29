@@ -18,13 +18,42 @@ Chat requires **Linux**, a Quack build with `quack-webview` and the [Codex CLI](
 2. Ask about the project, or select code in the editor and click **Selection** to attach a snapshot of unsaved text. Click the chip to remove it.
 3. Press **Enter** to send, **Shift+Enter** for a newline, or the stop button to interrupt. Review command and patch requests before choosing **Allow once** or **Decline**.
 
-![Quackie chat with project and code review prompts](assets/quackie-chat.png)
+Click the model beside Send to adjust reasoning effort. Click the model name in the popup to switch models. The slider follows the levels Codex offers for that model. The reset arrow restores its default effort. Your last selection carries over to new chats and restarts. If the combination is unavailable, Quackie uses your Codex settings.
 
-Use **Move to Tab** or **Dock Right** to move an active conversation, including its draft, attachments and pending approvals. Each position holds one WebView. **New chat** starts a fresh thread. Closing the view, reloading extensions or quitting Quack ends the session. Threads are ephemeral. The view keeps up to 100 entries within 32,000 characters.
+Click the star to save the current model and effort together. Pick a favorite above the slider to switch both settings for your next message, even while Codex is replying. Click the filled star to remove that combination. Favorites and the last selection are shared across projects.
+
+Consecutive commands share a collapsed row that updates as they run. Expand it to see each command and its status.
+
+Quackie renders Markdown as Codex replies. Click a file link to open it in a Quack tab. Paths are relative to the project root. Absolute paths inside the project also work. Links such as `src/chat.ts#L42` and `src/chat.ts:42:3` jump to the specified location. External URLs remain text.
+
+![Quackie chat with project and code review prompts](assets/quackie-start-panel.png)
+
+### Switch and resume chats
+
+Click **New chat** (+) to start another conversation, even while a reply is running. There is only one unsent chat. Clicking + again returns to it with its draft and selection. Click the chat title at the top left to switch between chats or search this project’s titles. Running chats appear first. **!** means a chat needs approval and **●** marks an unread reply. Stop and approval buttons apply to the displayed chat. Concurrent chats work in the same project folder and can edit the same files.
+
+Click **×** in the header or chat list to close an open chat. Stop a running reply first. Quackie asks before discarding an unsent draft or attachment. Saved chats leave **Open** and remain in history. Select one to resume it in **Read-only** mode.
+
+Use the pencil to rename a chat or the archive button to hide an idle chat. Open **Archived** to restore it. Archiving only changes the Quackie list. Codex keeps the conversation.
+
+Switching chats, **Move to Tab** and **Dock Right** preserve drafts, attached selections and pending approvals. Closing the view, reloading extensions or quitting Quack stops running work and discards unsent drafts and attachments. Reopening chat resumes the last selected conversation in **Read-only** mode. Send a follow-up to continue. Earlier versions used temporary threads that cannot be recovered.
+
+Codex saves sent messages, including attached code, in its local history. Quackie stores thread IDs, titles (initially the first 100 characters of your prompt), activity times, unread and archive flags and the last selection in Quack’s project storage. The picker only lists chats started here. The view loads recent turns first. **Load earlier messages** adds older turns up to the display limit of 100 entries or 32,000 characters. History requires a Codex CLI with paginated threads (tested with 0.171.0).
 
 ### Chat access
 
-Opening chat starts `codex app-server --listen stdio://` in your project under your account. The CLI can read files and contact your configured model provider. Sending a prompt can incur usage charges. Quackie requests a read-only sandbox with on-request approvals. It declines wider write grants and patches it cannot display in full. The packaged page receives presentation data and sends chat actions to the extension.
+Opening chat starts `codex app-server --listen stdio://` in your project under your account. The CLI can read files and contact your configured model provider. Sending a prompt can incur usage charges. The packaged page receives presentation data and sends chat actions to the extension.
+
+Use the permissions button beside the paperclip between turns. Each new chat starts in **Read-only**. Changes apply to the next message and stay in effect for the rest of that chat unless you switch again.
+
+| Mode | What Codex can do |
+| --- | --- |
+| Read-only | Read project files and ask before making changes or using the internet. |
+| Ask for approval | Edit project files directly and ask you for additional access. |
+| Approve for me | Edit project files directly and have Codex review requests for additional access. |
+| Full access | Run commands, change files anywhere your account can access and use the internet without asking. Quack asks you to confirm this choice. |
+
+For requests sent to you, Quackie declines wider write grants and patches it cannot display in full.
 
 The completion exclusions below apply to DeepSeek requests only. They do not restrict the Codex CLI or text you attach to chat.
 
