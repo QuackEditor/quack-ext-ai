@@ -34,6 +34,19 @@
         <svg viewBox="0 0 24 24"><path d="m21 11-9.5 9.5a6 6 0 0 1-8.5-8.5L13 2a4 4 0 0 1 5.7 5.7l-10 10a2 2 0 0 1-2.8-2.8l9-9"/></svg>
         <span>Selection</span>
       </button>
+      <div id="access">
+        <button type="button" id="permission" aria-expanded="false" aria-controls="permissions" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3.5 6v5c0 5 4 9 8.5 11 4.5-2 8.5-6 8.5-11V6Z"/></svg>
+          <span>Read-only</span>
+        </button>
+        <section id="permissions" hidden aria-label="Chat permissions">
+          <div>How should Codex actions be approved?</div>
+          <button type="button" value="read">Read-only<span>Ask before making changes or using the internet.</span></button>
+          <button type="button" value="ask">Ask for approval<span>Edit project files. Ask before external edits or internet access.</span></button>
+          <button type="button" value="auto">Approve for me<span>Edit project files. Let Codex review requests for more access.</span></button>
+          <button type="button" value="full">Full access<span>Allow all files, commands and internet access without asking.</span></button>
+        </section>
+      </div>
       <div id="picker" hidden>
         <button type="button" id="settings" aria-expanded="false" aria-controls="options">
           <span id="model"></span><span id="level"></span>
@@ -70,7 +83,7 @@
       </button>
     </div>
   </form>
-  <small>Read-only sandbox · Asks for approval</small>
+
 </footer>
 <script>/* JS */</script>
 </body>

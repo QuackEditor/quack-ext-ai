@@ -2,6 +2,8 @@ import { assert, editor, provideHints, run, test } from "quack/test"
 import type { FakeWebView } from "quack/test"
 import type { State } from "./shared"
 
+const readOnly = { sandboxPolicy: { type: "readOnly" }, approvalPolicy: "on-request", approvalsReviewer: "user" }
+
 async function snapshot(page: FakeWebView) {
   // Rendering is coalesced on a short timer.
   await new Promise<void>(resolve => setTimeout(resolve, 80))
@@ -15,7 +17,7 @@ async function startChat() {
   await page.output({ id: 1, result: { userAgent: "test" } })
   assert.equal(page.input.slice(1), [
     { method: "initialized" },
-    { method: "thread/start", id: 2, params: { approvalPolicy: "on-request", sandbox: "read-only", ephemeral: true } },
+    { method: "thread/start", id: 2, params: { approvalsReviewer: "user", approvalPolicy: "on-request", sandbox: "read-only", ephemeral: true } },
   ])
   await page.output({ id: 2, result: { thread: { id: "thread" }, model: "test", cwd: "/work/demo", sandbox: { type: "readOnly" } } })
   assert.equal(page.input[3], { id: 3, method: "model/list", params: {} })
@@ -31,7 +33,7 @@ test("a move in the middle of a response keeps the draft context, thread and pro
   assert.equal(page.input.length, 4)
   await page.postMessage({ type: "send", text: "Explain" })
   assert.equal(page.input[4], { id: 4, method: "turn/start", params: {
-    threadId: "thread", input: [{ type: "text", text: "Explain\n\nSelected text:\ntwo", text_elements: [] }],
+    ...readOnly, threadId: "thread", input: [{ type: "text", text: "Explain\n\nSelected text:\ntwo", text_elements: [] }],
   } })
   await page.output({ id: 4, result: { turn: { id: "turn" } } })
   const delta = (delta: string) => page.output({
@@ -146,7 +148,7 @@ test("model choices use the advertised efforts and apply to the next turn", asyn
   await run("chatTab")
   await page.postMessage({ type: "send", text: "Review" })
   assert.equal(page.input.at(-1), { id: 4, method: "turn/start", params: {
-    threadId: "thread", model: "other", effort: "low",
+    ...readOnly, threadId: "thread", model: "other", effort: "low",
     input: [{ type: "text", text: "Review", text_elements: [] }],
   } })
   await page.output({ id: 4, result: { turn: { id: "turn" } } })
@@ -195,7 +197,7 @@ test("favorite pairs and last choice survive a new thread and reopening chat", a
   assert.equal(restored.effort, "low")
   await reopened.postMessage({ type: "send", text: "Next" })
   assert.equal(reopened.input.at(-1), { id: 4, method: "turn/start", params: {
-    threadId: "thread", ...low, input: [{ type: "text", text: "Next", text_elements: [] }],
+    ...readOnly, threadId: "thread", ...low, input: [{ type: "text", text: "Next", text_elements: [] }],
   } })
   reopened.close()
   const changed = await startChat()
@@ -217,4 +219,31 @@ test("using the initial model remembers it even without opening the picker", asy
   const reopened = await startChat()
   await reopened.output({ id: 3, result: { data: [{ ...catalog.data[0], defaultReasoningEffort: "low" }] } })
   assert.equal((await snapshot(reopened)).effort, "medium")
+})
+
+test("permission modes apply per turn, require full access confirmation and reset on new chat", async () => {
+  const page = await startChat()
+  let id = 4
+  async function turn(mode: string, sandbox: string, reviewer = "user", approval = "on-request") {
+    await page.postMessage({ type: "permission", mode })
+    await page.postMessage({ type: "send", text: "Test" })
+    assert.equal(page.input.at(-1), { id, method: "turn/start", params: {
+      threadId: "thread", input: [{ type: "text", text: "Test", text_elements: [] }],
+      sandboxPolicy: { type: sandbox }, approvalsReviewer: reviewer, approvalPolicy: approval,
+    } })
+    await page.output({ id: id++, result: { turn: { id: "turn" } } })
+    await page.postMessage({ type: "permission", mode: "auto" })
+    await page.output({ method: "turn/completed", params: { threadId: "thread", turn: { id: "turn", status: "completed" } } })
+  }
+  await turn("ask", "workspaceWrite")
+  editor.answer("Cancel")
+  await turn("full", "workspaceWrite")
+  await turn("auto", "workspaceWrite", "auto_review")
+  editor.answer("Allow full access for this chat")
+  await turn("full", "dangerFullAccess", "user", "never")
+  await turn("read", "readOnly")
+  await turn("invalid", "readOnly")
+  await page.postMessage({ type: "permission", mode: "ask" })
+  await page.postMessage({ type: "new" })
+  assert.equal((await snapshot(page)).permission, "read")
 })

@@ -30,7 +30,18 @@ Use **Move to Tab** or **Dock Right** to move an active conversation, including 
 
 ### Chat access
 
-Opening chat starts `codex app-server --listen stdio://` in your project under your account. The CLI can read files and contact your configured model provider. Sending a prompt can incur usage charges. Quackie requests a read-only sandbox with on-request approvals. It declines wider write grants and patches it cannot display in full. The packaged page receives presentation data and sends chat actions to the extension.
+Opening chat starts `codex app-server --listen stdio://` in your project under your account. The CLI can read files and contact your configured model provider. Sending a prompt can incur usage charges. The packaged page receives presentation data and sends chat actions to the extension.
+
+Use the permissions button beside the paperclip between turns. Each new chat starts in **Read-only**. Changes apply to the next message and stay in effect for the rest of that chat unless you switch again.
+
+| Mode | What Codex can do |
+| --- | --- |
+| Read-only | Read project files and ask before making changes or using the internet. |
+| Ask for approval | Edit project files directly and ask you for additional access. |
+| Approve for me | Edit project files directly and have Codex review requests for additional access. |
+| Full access | Run commands, change files anywhere your account can access and use the internet without asking. Quack asks you to confirm this choice. |
+
+For requests sent to you, Quackie declines wider write grants and patches it cannot display in full.
 
 The completion exclusions below apply to DeepSeek requests only. They do not restrict the Codex CLI or text you attach to chat.
 

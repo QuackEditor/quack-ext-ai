@@ -1,6 +1,6 @@
 import { updatePicker } from "./picker"
 import { renderMarkdown } from "./markdown"
-import type { State, Action } from "../src/shared"
+import type { State, Action, Permission } from "../src/shared"
 
 declare global {
   interface Window {
@@ -19,6 +19,36 @@ const log = $("#lines")
 let state: State | undefined
 let pending = ""
 
+const access = $("#access")
+const permission = button("permission")
+const menu = $("#permissions")
+const modes = menu.querySelectorAll("button")
+
+function showPermissions(open: boolean) {
+  menu.hidden = !open
+  permission.setAttribute("aria-expanded", String(open))
+  if (open) menu.querySelector<HTMLButtonElement>("[aria-pressed=true]")?.focus({ preventScroll: true })
+}
+permission.onclick = () => showPermissions(!!menu.hidden)
+for (const mode of modes) {
+  mode.onclick = () => {
+    showPermissions(false)
+    permission.focus()
+    window.quack.postMessage({ type: "permission", mode: mode.value as Permission })
+  }
+}
+access.onkeydown = event => {
+  if (event.key === "Escape") {
+    showPermissions(false)
+    permission.focus()
+  }
+}
+function dismissPermissions(event: Event) {
+  if (!menu.hidden && !access.contains(event.target as Node)) showPermissions(false)
+}
+document.addEventListener("pointerdown", dismissPermissions)
+document.addEventListener("focusin", dismissPermissions)
+
 function resize() {
   input.style.height = "auto"
   input.style.height = input.scrollHeight + "px"
@@ -34,6 +64,20 @@ window.quack.onMessage(s => {
   if (s.status !== state?.status || s.model !== state?.model || s.effort !== state?.effort ||
       s.models.length !== state?.models.length || s.favorites.length !== state?.favorites.length ||
       s.favorites.some((p, i) => p.model !== state?.favorites[i]?.model || p.effort !== state?.favorites[i]?.effort)) updatePicker(s)
+  permission.disabled = s.status !== "ready"
+  if (permission.disabled) showPermissions(false)
+  if (s.permission !== state?.permission) {
+    permission.value = s.permission
+    for (const mode of modes) {
+      mode.setAttribute("aria-pressed", String(mode.value === s.permission))
+      if (mode.value === s.permission) {
+        const label = mode.firstChild!.textContent!
+        permission.title = label
+        permission.setAttribute("aria-label", "Chat permissions, " + label)
+        $("#permission span").textContent = label
+      }
+    }
+  }
   $("#status").className = s.status
   $("#status span").textContent = ({
     connecting: "Connecting…", ready: s.models.length ? "Ready" : s.model || "Ready", working: s.approval ? "Waiting for approval" : "Working…",

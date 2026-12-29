@@ -5,7 +5,9 @@ export type Favorite = { model: string, effort: string }
 export function supports(model: Model, effort: string) {
   return model.efforts.length ? model.efforts.includes(effort) : effort === ""
 }
+export type Permission = "read" | "ask" | "auto" | "full"
 export type State = {
+  permission: Permission
   status: "connecting" | "ready" | "working" | "stopping" | "offline"
   lines: Line[]
   approval: Approval | null
@@ -19,6 +21,7 @@ export type State = {
   sent: number
 }
 export type Action =
+  | { type: "permission", mode: Permission }
   | ({ type: "choose" | "favorite" } & Favorite)
   | { type: "open", href: string }
   | { type: "send", text: string }

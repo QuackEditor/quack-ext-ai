@@ -1,6 +1,6 @@
 import { projectLink } from "./link"
 import { storage, type CommandContext, type Json, type WebProcess, type WebView } from "quack"
-import { supports, type Approval, type Favorite, type Line, type State } from "./shared"
+import { supports, type Approval, type Favorite, type Line, type Permission, type State } from "./shared"
 
 type Fields = { readonly [key: string]: Json }
 function fields(value?: Json): Fields {
@@ -17,6 +17,16 @@ async function loadFavorites(): Promise<Favorite[]> {
   })
 }
 
+// Codex carries overrides into later turns. Always send all three settings,
+// including when the user returns to read-only after granting more access.
+function permissions(mode: Permission) {
+  return {
+    approvalPolicy: mode === "full" ? "never" : "on-request",
+    approvalsReviewer: mode === "auto" ? "auto_review" : "user",
+    sandboxPolicy: { type: mode === "full" ? "dangerFullAccess" : mode === "read" ? "readOnly" : "workspaceWrite" },
+  }
+}
+
 const list = "model/list"
 const initialize = "initialize", start = "thread/start", send = "turn/start", stop = "turn/interrupt"
 
@@ -24,7 +34,7 @@ const initialize = "initialize", start = "thread/start", send = "turn/start", st
 // App-server IDs, the actual selection and the RPC connection stay in this VM.
 export class Chat {
   private state: State = {
-    status: "connecting", models: [], favorites: [], model: "", effort: "", cwd: "", error: "", lines: [], attachment: "",
+    permission: "read", status: "connecting", models: [], favorites: [], model: "", effort: "", cwd: "", error: "", lines: [], attachment: "",
     approval: null, sent: 0,
   }
   private process?: WebProcess
@@ -150,6 +160,7 @@ export class Chat {
   }
 
   async connect() {
+    this.state.permission = "read"
     this.state.status = "connecting"
     this.state.error = ""
     this.refresh()
@@ -184,13 +195,14 @@ export class Chat {
     const previous = this.thread
     this.thread = ""
     this.resetTurn()
+    this.state.permission = "read"
     this.state.status = "connecting"
     this.state.error = ""
     this.refresh()
     if (previous) {
       await this.process?.send({ method: "thread/unsubscribe", id: ++this.next, params: { threadId: previous } })
     }
-    await this.request(start, { approvalPolicy: "on-request", sandbox: "read-only", ephemeral: true })
+    await this.request(start, { approvalsReviewer: "user", approvalPolicy: "on-request", sandbox: "read-only", ephemeral: true })
   }
 
   async act(ctx: CommandContext, action: Json) {
@@ -225,7 +237,19 @@ export class Chat {
         }
       } else if (s.status === "ready") {
         s.error = ""
-        if (a.type === "new") {
+        if (a.type === "permission") {
+          const mode = a.mode
+          if (mode !== "read" && mode !== "ask" && mode !== "auto" && mode !== "full") return
+          if (mode === "full" && s.permission !== "full") {
+            const thread = this.thread
+            const confirmed = await ctx.pick([
+              { label: "Cancel", value: false },
+              { label: "Allow full access for this chat", value: true },
+            ], { title: "Allow commands, file changes anywhere and internet access without approval?" })
+            if (!confirmed || this.closed || thread !== this.thread || s.status !== "ready") return
+          }
+          s.permission = mode
+        } else if (a.type === "new") {
           await this.newThread()
         } else if (a.type === "attach") {
           const content = (await ctx.readSelections().catch(() => [])).filter(Boolean).join("\n")
@@ -238,7 +262,7 @@ export class Chat {
           if (prompt.length > 12000) throw Error("Send up to 12,000 characters.")
           const input = this.selection ? prompt + "\n\nSelected text:\n" + this.selection : prompt
           s.status = "working"
-          const params: Record<string, Json> = { threadId: this.thread, input: [{ type: "text", text: input, text_elements: [] }] }
+          const params: Record<string, Json> = { ...permissions(s.permission), threadId: this.thread, input: [{ type: "text", text: input, text_elements: [] }] }
           if (this.override) {
             params.model = s.model
             if (s.effort) params.effort = s.effort

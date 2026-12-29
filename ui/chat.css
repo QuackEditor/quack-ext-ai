@@ -48,16 +48,15 @@ article.tool { color: var(--muted); font-size: .86em }
 pre, code, .tool { font-family: var(--quack-mono, monospace); font-size: .94em }
 pre, code { padding: .12em .25em; background: var(--surface); border-radius: 4px }
 pre { margin: .45em 0; overflow: auto; padding: .85rem; border: 1px solid var(--edge); border-radius: 8px }
-footer { padding-top: 8px }
+footer { padding-block: 8px var(--pad) }
 form, #approval { background: var(--surface); border: 1px solid var(--edge); border-radius: 14px; padding: .65rem }
 form:focus-within { border-color: color-mix(in srgb, var(--accent) 72%, var(--edge)) }
 textarea { display: block; width: 100%; resize: none; outline: none; padding: .2rem .3rem; max-height: 25vh; margin-bottom: .5rem; min-height: 2rem }
-textarea::placeholder, #attach, small { color: var(--muted) }
+textarea::placeholder, #attach { color: var(--muted) }
 #send, #stop { padding: 0; width: 2.15rem; height: 2.15rem; justify-content: center; border-radius: 50% }
 #send, #stop, #allow { background: var(--accent); color: var(--quack-background); font-size: 1rem }
 #send:disabled { opacity: .5 }
 #clear { background: var(--tint); color: var(--accent); margin-bottom: .3rem }
-small { display: block; text-align: center; padding: .65rem 0; font-size: .78rem }
 #error, #approval { margin: 0 0 .65rem; overflow: auto; max-height: 30vh; overflow-wrap: anywhere; font-size: .9rem }
 #error { color: var(--quack-error) }
 #approval pre { white-space: pre-wrap }
@@ -81,7 +80,7 @@ small { display: block; text-align: center; padding: .65rem 0; font-size: .78rem
 .codex button { display: inline; padding: 0; font: inherit; text-align: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: .15em; overflow-wrap: anywhere }
 
 #actions { position: relative }
-#attach { margin-right: auto }
+#access { margin-right: auto }
 #send, #stop { flex: none }
 #picker, #choose { min-width: 0 }
 #settings { max-width: 100%; border-radius: 2rem; gap: .35em; padding-inline: .8em; background: color-mix(in srgb, currentColor 7%, transparent) }
@@ -129,8 +128,33 @@ small { display: block; text-align: center; padding: .65rem 0; font-size: .78rem
   appearance: none; width: 2rem; height: 2rem; margin: -.1rem 0;
   border-radius: 50%; background: white; box-shadow: 0 1px 5px #0003;
 }
-@media (max-width: 440px) {
+@media (max-width: 580px) {
   #attach span { display: none }
   #attach { padding-inline: .3rem }
 }
 @media (max-width: 300px) { #level { display: none } }
+
+#permission { border-radius: 2rem; white-space: nowrap; padding-inline: .55rem }
+#permission:disabled { opacity: 1; cursor: default }
+#permissions {
+  position: absolute; bottom: calc(100% + .65rem); left: 0;
+  width: min(100%, 30rem); max-height: 60vh; overflow-y: auto;
+  padding: .4rem; border: 1px solid var(--edge); border-radius: 1rem;
+  background: var(--surface); box-shadow: 0 .45rem 1.8rem #0004;
+}
+#permissions > div, #permissions button span { color: var(--muted); font-size: .87rem }
+#permissions > div { padding: .25rem .6rem .5rem }
+#permissions button { display: block; width: 100%; padding: .48rem 2rem .48rem .6rem; text-align: left; position: relative; line-height: 1.35; font-size: .97rem; outline-offset: -2px }
+#permissions button span { display: block; margin-top: .1rem }
+#permissions [aria-pressed=true]::after { content: '✓'; position: absolute; right: .6rem; top: 50%; transform: translateY(-50%) }
+#permission[value=full], #permissions [value=full], #permissions [value=full] span { color: #ff783f }
+@media (max-width: 470px) {
+  #permission svg { display: none }
+  #permission { font-size: .84rem; padding-inline: .25rem }
+}
+@media (max-width: 385px) {
+  #permission:is([value=ask], [value=auto]) span { display: none }
+  #permission:is([value=ask], [value=auto]) svg { display: block }
+  #permission:is([value=ask], [value=auto])::after { content: attr(value); text-transform: capitalize }
+}
+@media (max-width: 320px) { #access #permission svg { display: none } }
