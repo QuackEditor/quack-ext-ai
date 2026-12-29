@@ -327,12 +327,14 @@ test("parallel turns route out-of-order replies, approvals, interrupts and unrea
   assert.equal((await snapshot(page)).unread, 0)
 })
 
-test("reopen the last selected thread, load earlier messages and continue read-only", async () => {
+test("reopen the last selected thread, load earlier messages and continue with saved access", async () => {
   const page = await startChat()
   await page.postMessage({ type: "permission", mode: "ask" })
   await page.postMessage({ type: "send", text: "Original" })
   await page.output({ method: "turn/completed", params: { threadId: "thread", turn: { id: "a", status: "completed" } } })
   const first = (await snapshot(page)).key
+  editor.answer("Allow full access for this chat")
+  await page.postMessage({ type: "permission", mode: "full" })
   editor.answer("Project review")
   await page.postMessage({ type: "rename", target: first })
   await page.postMessage({ type: "new" })
@@ -346,6 +348,7 @@ test("reopen the last selected thread, load earlier messages and continue read-o
     { type: "agentMessage", text: "Reply" },
   ] }], nextCursor: "earlier" } })
   const state = await snapshot(reopened)
+  assert.equal(state.permission, "full")
   assert.equal(state.title, "Project review")
   assert.equal(state.sessions.length, 2)
   assert.equal(state.unread, 1)
@@ -356,7 +359,8 @@ test("reopen the last selected thread, load earlier messages and continue read-o
   assert.equal((await snapshot(reopened)).lines[0]?.text, "Past")
   await reopened.postMessage({ type: "send", text: "Continue" })
   assert.equal(reopened.input.at(-1), { method: "turn/start", id: 6, params: {
-    ...readOnly, threadId: "thread", input: [{ type: "text", text: "Continue", text_elements: [] }],
+    sandboxPolicy: { type: "dangerFullAccess" }, approvalPolicy: "never", approvalsReviewer: "user",
+    threadId: "thread", input: [{ type: "text", text: "Continue", text_elements: [] }],
   } })
   const other = state.sessions.find(e => e.key !== state.key)!
   await reopened.postMessage({ type: "archive", target: other.key })
@@ -446,6 +450,7 @@ test("closing the last saved chat leaves one blank and allows a read-only resume
 
 test("reopening reconnects a live turn and its pending patch without resubmitting", async () => {
   const page = await startChat()
+  await page.postMessage({ type: "permission", mode: "ask" })
   await page.postMessage({ type: "send", text: "Update" })
   page.close()
   await run("chat")
@@ -482,7 +487,7 @@ test("reopening reconnects a live turn and its pending patch without resubmittin
     { method: "turn/interrupt", id: 4, params: { threadId: "thread", turnId: "live" } },
   ])
   await next.output({ method: "turn/completed", params: { threadId: "thread", turn: { id: "live", status: "interrupted" } } })
-  assert.equal((await snapshot(next)).permission, "read")
+  assert.equal((await snapshot(next)).permission, "ask")
 })
 
 test("status clicks select the right category and cycle without redocking a tab", async () => {

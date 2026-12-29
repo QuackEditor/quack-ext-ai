@@ -1,7 +1,7 @@
 import { storage, type CommandContext, type Json, type WebProcess, type WebView } from "quack"
 import { Session } from "./session"
 import { fields, text, type Fields } from "./wire"
-import { pageSize, type Favorite, type SessionRow, type State } from "./shared"
+import { pageSize, type Favorite, type Permission, type SessionRow, type State } from "./shared"
 
 export type Category = "running" | "approvals" | "unread"
 
@@ -12,6 +12,7 @@ type Entry = {
   updated: number
   archived: boolean
   unread: boolean
+  permission: Permission
   revision?: string
   live?: Session
 }
@@ -59,7 +60,7 @@ export class Chat {
   }
 
   private create(thread = "", title = "", updated = Date.now(), archived = false, unread = false) {
-    const entry: Entry = { key: ++this.serial, thread, title, updated, archived, unread }
+    const entry: Entry = { key: ++this.serial, permission: "read", thread, title, updated, archived, unread }
     this.entries.set(entry.key, entry)
     return entry
   }
@@ -69,10 +70,11 @@ export class Chat {
     if (!Array.isArray(index.entries)) return
     const seen = new Set<string>()
     for (const raw of index.entries) {
-      const { thread, title, updated, archived, unread, running } = fields(raw)
+      const { thread, title, updated, archived, unread, running, permission } = fields(raw)
       if (typeof thread !== "string" || !thread || seen.has(thread) || !text(title) || typeof updated !== "number") continue
       seen.add(thread)
       const entry = this.create(thread, text(title).slice(0, 100), updated, archived === true, unread === true || running === true)
+      if (!entry.archived && (permission === "ask" || permission === "auto" || permission === "full")) entry.permission = permission
       if (thread === index.selected && !entry.archived) {
         this.entries.delete(this.active.key)
         this.active = entry
@@ -84,7 +86,7 @@ export class Chat {
   private save() {
     this.writes = this.writes.then(async () => {
       const entries = Array.from(this.entries.values()).filter(e => e.title && e.thread)
-        .map(({ thread, title, updated, archived, unread, live }) => ({ thread, title, updated, archived, unread, running: !!live?.busy }))
+        .map(({ thread, title, updated, archived, unread, permission, live }) => ({ thread, title, updated, archived, unread, permission, running: !!live?.busy }))
       await storage.project.set(indexKey, { selected: this.active.title ? this.active.thread : "", entries })
       if (this.storageError) {
         this.storageError = ""
@@ -95,6 +97,17 @@ export class Chat {
       this.refresh()
     })
     return this.writes
+  }
+
+  permission(session: Session): Permission {
+    return this.entries.get(session.key)?.permission ?? "read"
+  }
+
+  async setPermission(session: Session, mode: Permission) {
+    const entry = this.entries.get(session.key)
+    if (entry?.live !== session) return
+    entry.permission = session.state.permission = mode
+    if (entry.title) await this.save()
   }
 
   async changed(session: Session, prompt?: string, completed?: string) {
@@ -205,6 +218,7 @@ export class Chat {
     }
 
     session.dispose()
+    entry.permission = "read"
     entry.live = undefined
     for (const [id, request] of this.requests) {
       if (request.session === session) this.requests.delete(id)
@@ -220,6 +234,7 @@ export class Chat {
         })
     }
     if (this.active === entry) await this.select(this.otherOpen(entry) ?? this.blank())
+    else if (entry.title) await this.save()
   }
 
   private summaries() {
@@ -463,6 +478,7 @@ export class Chat {
         await this.save()
       } else if (a.type === "archive" && !entry.live?.busy && entry.title) {
         entry.archived = !entry.archived
+        entry.permission = "read"
         if (entry.live) entry.live.state.permission = "read"
         if (entry === this.active) {
           await this.select(this.otherOpen(entry) ?? this.blank())

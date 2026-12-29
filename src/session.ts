@@ -149,7 +149,7 @@ export class Session {
     this.answers.clear()
     this.patches.clear()
     this.approvals = []
-    if (this.rejoined) this.state.permission = "read"
+    if (this.rejoined) this.state.permission = this.chat.permission(this)
     this.rejoined = false
     this.state.status = this.thread ? "ready" : "offline"
   }
@@ -166,7 +166,7 @@ export class Session {
   }
 
   async open(thread: string) {
-    this.state.permission = "read"
+    this.state.permission = this.chat.permission(this)
     this.state.status = "connecting"
     this.state.error = ""
     this.refresh()
@@ -254,10 +254,10 @@ export class Session {
             const confirmed = await ctx.pick([
               { label: "Cancel", value: false },
               { label: "Allow full access for this chat", value: true },
-            ], { title: "Allow commands, file changes anywhere and internet access without approval?" })
+            ], { title: "Allow commands, file changes anywhere and internet access without approval? This chat will remember full access across restarts." })
             if (!confirmed || !this.chat.selected(this) || thread !== this.thread || s.status !== "ready") return
           }
-          s.permission = mode
+          await this.chat.setPermission(this, mode)
         } else if (a.type === "attach") {
           const content = (await ctx.readSelections().catch(() => [])).filter(Boolean).join("\n")
           if (!content) throw Error("Select text in the editor with Quackie docked on the right.")

@@ -48,17 +48,17 @@ Counts return when you reopen the project, even with the panel closed. Checking 
 
 You can close the Quackie panel or tab, reload extensions or quit Quack while replies are running. Reopen Quackie in the same project to reconnect to all running chats. If a chat finishes while you’re away, its reply is in history. If Codex needs your approval, it waits for you to return. Requests that Quackie cannot safely display are still declined.
 
-Quack asks you to review the new background permission once per project. **The current turn keeps its access while you’re away**, including Full access if selected. Click **Stop** before closing to cancel a turn. After reconnecting, follow-up messages start in **Read-only** mode. Revoking the project permission stops the worker.
+Quack asks you to review the new background permission once per project. **The current turn keeps its access while you’re away**, including Full access if selected. Click **Stop** before closing to cancel a turn. After reconnecting, follow-up messages use the chat’s saved permission setting. Revoking the project permission stops the worker.
 
 Switching chats, **Move to Tab** and **Dock Right** preserve drafts and selections. Closing the view discards unsent drafts and selections. The local worker exits shortly after the last detached turn finishes. A machine reboot or a terminated Codex process ends live work. Saved conversations can still be resumed.
 
-Codex saves sent messages, including attached code, in its local history. Quackie stores thread IDs, titles (initially the first 100 characters of your prompt), activity times, running, unread and archive flags and the last selection in Quack’s project storage. The picker only lists chats started here. The view loads recent turns first. **Load earlier messages** adds older turns up to the display limit of 100 entries or 32,000 characters. History requires a Codex CLI with paginated threads (tested with 0.171.0).
+Codex saves sent messages, including attached code, in its local history. Quackie stores thread IDs, permission settings, titles (initially the first 100 characters of your prompt), activity times, running, unread and archive flags and the last selection in Quack’s project storage. The picker only lists chats started here. The view loads recent turns first. **Load earlier messages** adds older turns up to the display limit of 100 entries or 32,000 characters. History requires a Codex CLI with paginated threads (tested with 0.171.0).
 
 ### Chat access
 
 Opening chat starts `codex app-server --listen stdio://` in your project under your account. The CLI can read files and contact your configured model provider. Sending a prompt can incur usage charges. The packaged page receives presentation data and sends chat actions to the extension.
 
-Use the permissions button beside the paperclip between turns. Each new chat starts in **Read-only**. Changes apply to the next message and stay in effect for the rest of that chat unless you switch again.
+Use the permissions button beside the paperclip between turns. Each new chat starts in **Read-only**. Changes apply to the next message. Saved chats remember their setting, including **Full access**, across restarts. Closing a chat with **×** or archiving it resets access to **Read-only**.
 
 | Mode | What Codex can do |
 | --- | --- |
