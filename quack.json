@@ -2,7 +2,7 @@
   "$schema": "./.quack/manifest.schema.json",
   "id": "quack.quackie",
   "name": "Quackie",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Your AI companion.",
   "author": "QuackEditor",
   "license": "MIT",
@@ -35,22 +35,44 @@
     "chatTab": {
       "title": "Open Chat in Tab"
     },
-    "nextRunning": { "title": "Next running chat" },
-    "nextApproval": { "title": "Next chat waiting for approval" },
-    "nextUnread": { "title": "Next unread reply" }
+    "nextRunning": {
+      "title": "Next running chat"
+    },
+    "nextApproval": {
+      "title": "Next chat waiting for approval"
+    },
+    "nextUnread": {
+      "title": "Next unread reply"
+    }
   },
   "statusBar": {
     "running": {
-      "icon": "clock", "color": "blue", "command": "nextRunning", "tooltip": "Running chats",
-      "order": 1, "priority": 1, "process": "codex"
+      "icon": "clock",
+      "color": "blue",
+      "command": "nextRunning",
+      "tooltip": "Running chats",
+      "order": 1,
+      "priority": 1,
+      "process": "codex"
     },
     "approvals": {
-      "icon": "warning", "color": "yellow", "command": "nextApproval", "tooltip": "Waiting for approval",
-      "order": 2, "priority": 3, "process": "codex"
+      "icon": "warning",
+      "color": "yellow",
+      "command": "nextApproval",
+      "tooltip": "Waiting for approval",
+      "order": 2,
+      "priority": 3,
+      "process": "codex"
     },
     "unread": {
-      "icon": "check", "color": "green", "command": "nextUnread", "tooltip": "Unread replies",
-      "order": 3, "priority": 2, "process": "codex", "persistent": true
+      "icon": "check",
+      "color": "green",
+      "command": "nextUnread",
+      "tooltip": "Unread replies",
+      "order": 3,
+      "priority": 2,
+      "process": "codex",
+      "persistent": true
     }
   },
   "permissions": {
@@ -67,7 +89,9 @@
         }
       }
     },
-    "backgroundProcesses": { "codex": "src/background.ts" },
+    "backgroundProcesses": {
+      "codex": "src/background.ts"
+    },
     "processes": {
       "codex": [
         "codex",
