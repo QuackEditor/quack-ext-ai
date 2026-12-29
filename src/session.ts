@@ -2,12 +2,7 @@ import type { Chat } from "./chat"
 import { projectLink } from "./link"
 import { storage, type CommandContext, type Json } from "quack"
 import { supports, type Approval, type CommandLine, type Favorite, type Line, type Permission, type Conversation } from "./shared"
-
-export type Fields = { readonly [key: string]: Json }
-export function fields(value?: Json): Fields {
-  return value && typeof value === "object" && !Array.isArray(value) ? value as Fields : {}
-}
-export function text(value?: Json): string { return typeof value === "string" ? value : "" }
+import { displayPrompt, fields, text, type Fields } from "./wire"
 
 // Codex carries overrides into later turns. Always send all three settings,
 // including when the user returns to read-only after granting more access.
@@ -33,6 +28,9 @@ export class Session {
   loading = false
   private override = false
   private turn = ""
+  private rejoined = false
+  private skipTurn?: string
+
   private selection = ""
   private answers = new Map<string, Line>()
   private approvals: Approval[] = []
@@ -48,6 +46,28 @@ export class Session {
 
   private refresh() { this.chat.refresh() }
   private request(method: string, params: Fields) { return this.chat.request(this, method, params) }
+
+  rejoin(p: Fields) {
+    const s = this.state
+    this.thread = text(p.threadId)
+    this.rejoined = true
+    this.turn = text(p.turnId)
+    s.status = p.stopping ? "stopping" : "working"
+    s.cwd = text(p.cwd)
+    s.model = text(p.model)
+    s.effort = text(p.effort)
+    if (p.permission === "ask" || p.permission === "auto" || p.permission === "full") s.permission = p.permission
+    this.line({ role: "you", text: text(p.prompt) })
+  }
+
+  async loadRejoined() {
+    this.skipTurn = this.turn
+    await this.loadPage().catch(() => {
+      this.skipTurn = undefined
+      this.state.error = "Could not load chat history."
+    })
+    await this.request(list, {}).catch(() => {})
+  }
 
   private toggleFavorite(model: string, effort: string) {
     // Read before changing so another project's saved pairs are preserved.
@@ -128,6 +148,8 @@ export class Session {
     this.answers.clear()
     this.patches.clear()
     this.approvals = []
+    if (this.rejoined) this.state.permission = "read"
+    this.rejoined = false
     this.state.status = this.thread ? "ready" : "offline"
   }
 
@@ -136,6 +158,7 @@ export class Session {
     this.restoring = undefined
     this.thread = ""
     this.loading = false
+    this.skipTurn = undefined
     this.resetTurn()
     this.state.error = reason.slice(0, 1000)
     this.refresh()
@@ -172,10 +195,7 @@ export class Session {
       for (const item of turn.items.map(fields)) {
         if (item.type === "userMessage" && Array.isArray(item.content)) {
           const prompt = item.content.map(part => text(fields(part).text)).join("\n")
-          const marker = "\n\nSelected text:\n"
-          const at = prompt.indexOf(marker)
-          this.line({ role: "you", text: at < 0 ? prompt :
-            prompt.slice(0, at) + "\n\n↳ Selection · " + (prompt.length - at - marker.length) + " chars" })
+          this.line({ role: "you", text: displayPrompt(prompt) })
         } else if (item.type === "agentMessage") {
           this.line({ role: "codex", text: text(item.text) })
         } else if (item.type === "commandExecution") {
@@ -253,6 +273,8 @@ export class Session {
             params.model = s.model
             if (s.effort) params.effort = s.effort
           }
+          // Checkpoint the thread before it can finish with the view closed.
+          await this.chat.changed(this, prompt)
           await this.request(send, params)
           if (!this.chat.last && s.models.some(m => m.id === s.model && supports(m, s.effort))) {
             void this.remember({ model: s.model, effort: s.effort })
@@ -260,13 +282,13 @@ export class Session {
           this.line({ role: "you", text: prompt + (s.attachment ? "\n\n↳ " + s.attachment : "") })
           s.sent++
           this.selection = s.attachment = ""
-          await this.chat.changed(this, prompt)
         }
       }
     } catch (e) {
       s.error = e instanceof Error ? e.message : String(e)
       if (s.status === "connecting") s.status = "offline"
       if (a.type === "send" || a.type === "stop") s.status = this.turn ? "working" : "ready"
+      if (a.type === "send" && !this.busy) await this.chat.changed(this)
     }
     this.refresh()
   }
@@ -312,7 +334,12 @@ export class Session {
         this.loading = false
         if (!Array.isArray(r.data)) {
           s.error = text(fields(m.error).message) || "Could not load chat history."
-        } else this.prepend(r.data, text(r.nextCursor))
+        } else {
+          const turns = this.skipTurn === undefined ? r.data : r.data.filter(raw =>
+            this.skipTurn ? fields(raw).id !== this.skipTurn : fields(raw).status !== "inProgress")
+          this.prepend(turns, text(r.nextCursor))
+        }
+        this.skipTurn = undefined
         if (s.status === "connecting" && this.restoring === undefined) this.finishRestore()
       } else if (m.error) {
         const error = (text(fields(m.error).message) || "Codex request failed").slice(0, 1000)
@@ -373,6 +400,9 @@ export class Session {
       const turn = fields(p.turn)
       if (method === "turn/started" && !this.turn) {
         await this.started(text(turn.id))
+      } else if (method === "quackie/interruptFailed" && this.turn === p.turnId) {
+        s.status = "working"
+        s.error = text(fields(p.error).message).slice(0, 1000) || "Could not stop the turn."
       } else if (method === "turn/completed") {
         if (this.turn && turn.id !== this.turn) return
         if (turn.status === "failed") s.error = (text(fields(turn.error).message) || "Turn failed").slice(0, 1000)

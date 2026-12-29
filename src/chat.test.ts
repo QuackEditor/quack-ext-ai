@@ -348,6 +348,8 @@ test("reopen the last selected thread, load earlier messages and continue read-o
   const state = await snapshot(reopened)
   assert.equal(state.title, "Project review")
   assert.equal(state.sessions.length, 2)
+  assert.equal(state.unread, 1)
+  assert.equal(state.running, 0)
   assert.equal(state.lines.map(line => line.text), ["Original\n\n↳ Selection · 6 chars", "Reply"])
   await reopened.postMessage({ type: "older" })
   await reopened.output({ id: 5, result: { data: [{ items: [{ type: "agentMessage", text: "Past" }] }] } })
@@ -440,4 +442,45 @@ test("closing the last saved chat leaves one blank and allows a read-only resume
   assert.equal(page.input.at(-1), { id: 8, method: "thread/resume", params: {
     threadId: "thread", approvalPolicy: "on-request", approvalsReviewer: "user", sandbox: "read-only", excludeTurns: true,
   } })
+})
+
+test("reopening reconnects a live turn and its pending patch without resubmitting", async () => {
+  const page = await startChat()
+  await page.postMessage({ type: "send", text: "Update" })
+  page.close()
+  await run("chat")
+  const next = editor.webView("chat")!
+  const params = { threadId: "thread", turnId: "live", itemId: "patch" }
+  await next.output({ method: "quackie/rejoin", params: { ...params, prompt: "Update", permission: "ask", cwd: "/work/demo", model: "test" } })
+  await next.output({ method: "item/agentMessage/delta", params: { ...params, itemId: "msg", delta: "Part " } })
+  await next.output({ method: "item/started", params: { ...params, item: {
+    id: "patch", type: "fileChange", changes: [{ path: "test.txt", diff: "-old\n+new" }],
+  } } })
+  await next.output({ method: "item/fileChange/requestApproval", id: "choice", params })
+  await next.output({ id: 1, result: {} })
+  assert.equal(next.input.slice(1), [
+    { method: "initialized" },
+    { method: "thread/turns/list", id: 2, params: { threadId: "thread", sortDirection: "desc", limit: 6, itemsView: "summary" } },
+    { method: "model/list", id: 3, params: {} },
+  ])
+  await next.output({ id: 2, result: { data: [
+    { id: "live", status: "inProgress", items: [{ type: "userMessage", content: [{ text: "Update" }] }] },
+    { id: "old", items: [{ type: "agentMessage", text: "Earlier" }] },
+  ] } })
+  await next.output({ method: "item/agentMessage/delta", params: { ...params, itemId: "msg", delta: "two" } })
+  const state = await snapshot(next)
+  assert.equal(state.lines.slice(0, 3).map(line => line.text), ["Earlier", "Update", "Part two"])
+  assert.equal(state.running, 1)
+  assert.equal(state.waiting, 1)
+  assert.equal(state.permission, "ask")
+  assert.equal(state.approval?.detail, "test.txt\n-old\n+new")
+  await next.postMessage({ type: "decide", id: "choice", allow: true })
+  await next.postMessage({ type: "decide", id: "choice", allow: true })
+  await next.postMessage({ type: "stop" })
+  assert.equal(next.input.slice(4), [
+    { id: "choice", result: { decision: "accept" } },
+    { method: "turn/interrupt", id: 4, params: { threadId: "thread", turnId: "live" } },
+  ])
+  await next.output({ method: "turn/completed", params: { threadId: "thread", turn: { id: "live", status: "interrupted" } } })
+  assert.equal((await snapshot(next)).permission, "read")
 })

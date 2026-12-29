@@ -16,7 +16,7 @@
     "assets/quackie-start-panel.png",
     "assets/quackie-next-edit.png"
   ],
-  "api": 8,
+  "api": 9,
   "main": "src/main.ts",
   "inlineHints": true,
   "commands": {
@@ -50,6 +50,7 @@
         }
       }
     },
+    "backgroundProcesses": { "codex": "src/background.ts" },
     "processes": {
       "codex": [
         "codex",

@@ -1,5 +1,6 @@
 import { storage, type CommandContext, type Json, type WebProcess, type WebView } from "quack"
-import { Session, fields, text, type Fields } from "./session"
+import { Session } from "./session"
+import { fields, text, type Fields } from "./wire"
 import { pageSize, type Favorite, type SessionRow, type State } from "./shared"
 
 type Entry = {
@@ -61,10 +62,10 @@ export class Chat {
     if (!Array.isArray(index.entries)) return
     const seen = new Set<string>()
     for (const raw of index.entries) {
-      const { thread, title, updated, archived, unread } = fields(raw)
+      const { thread, title, updated, archived, unread, running } = fields(raw)
       if (typeof thread !== "string" || !thread || seen.has(thread) || !text(title) || typeof updated !== "number") continue
       seen.add(thread)
-      const entry = this.create(thread, text(title).slice(0, 100), updated, archived === true, unread === true)
+      const entry = this.create(thread, text(title).slice(0, 100), updated, archived === true, unread === true || running === true)
       if (thread === index.selected && !entry.archived) {
         this.entries.delete(this.active.key)
         this.active = entry
@@ -77,7 +78,7 @@ export class Chat {
   private save() {
     this.writes = this.writes.then(async () => {
       const entries = Array.from(this.entries.values()).filter(e => e.title && e.thread)
-        .map(({ thread, title, updated, archived, unread }) => ({ thread, title, updated, archived, unread }))
+        .map(({ thread, title, updated, archived, unread, live }) => ({ thread, title, updated, archived, unread, running: !!live?.busy }))
       await storage.project.set(indexKey, { selected: this.active.title ? this.active.thread : "", entries })
       if (this.storageError) {
         this.storageError = ""
@@ -271,6 +272,23 @@ export class Chat {
 
   private async receive(m: Fields) {
     const id = m.id
+    if (!this.connected && m.method === "quackie/rejoin") {
+      const p = fields(m.params), thread = text(p.threadId)
+      if (!thread) return
+      let entry = Array.from(this.entries.values()).find(e => e.thread === thread)
+      if (!entry) {
+        entry = this.create(thread, text(p.prompt).slice(0, 100))
+        if (!this.active.thread && !this.active.title) {
+          this.entries.delete(this.active.key)
+          this.active = entry
+        }
+      }
+      entry.archived = entry.unread = false
+      entry.live = new Session(this, entry.key)
+      this.bind(entry.live, thread)
+      entry.live.rejoin(p)
+      return
+    }
     if (!m.method && typeof id === "number") {
       const request = this.requests.get(id)
       if (!request) return
@@ -283,7 +301,13 @@ export class Chat {
         }
         await this.write({ method: "initialized" })
         this.connected = true
-        await this.open(this.active)
+        // Previously running chats without a live worker finished while away.
+        if (this.threads.size) void this.save()
+        if (!this.active.live?.busy) await this.open(this.active)
+        for (const live of this.threads.values()) {
+          if (live.busy) await live.loadRejoined()
+        }
+        this.refresh()
         return
       }
       await session.receive(m, method)
