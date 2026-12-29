@@ -2,7 +2,7 @@
   "$schema": "./.quack/manifest.schema.json",
   "id": "quack.ai",
   "name": "Quackie",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Your AI companion.",
   "author": "QuackEditor",
   "license": "MIT",
