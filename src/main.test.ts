@@ -206,12 +206,12 @@ test("sends a bounded window without the path, older drafts or unrelated files",
   reply("next")
   draft("PREVIOUS_CONTENT|", "old.go")
   await provideHints("go")
-  draft("BEFORE\n" + "near\n".repeat(90) + "here|\n" + "next\n".repeat(50) + "AFTER", "private-name.go")
+  draft("BEFORE\n" + "near\n".repeat(310) + "here|\n" + "next\n".repeat(310) + "AFTER", "private-name.go")
   await provideHints("go")
   const body = editor.requests[1]!.body
   assert.ok(!/old.go|PREVIOUS_CONTENT|private-name.go|BEFORE|AFTER/.test(body))
-  assert.equal(JSON.parse(body).prompt, "near\n".repeat(80) + "here")
-  assert.equal(JSON.parse(body).suffix, "\nnext".repeat(40))
+  assert.equal(JSON.parse(body).prompt, "near\n".repeat(300) + "here")
+  assert.equal(JSON.parse(body).suffix, "\nnext".repeat(300))
 })
 
 test("do not reuse a suggestion after changing the suffix or excluding its file", async () => {
@@ -249,4 +249,17 @@ test("a new argument for load does not apply to reload", async () => {
   edit("reload(ctx, second)")
   assert.equal(await provideHints("go"), [])
   assert.equal(editor.requests.at(-1)?.url, fim)
+})
+
+test("keeps distant definitions on both sides within separate character limits", async () => {
+  enable()
+  const line = "x".repeat(79)
+  const before = "func loadRow() {}\n" + (line + "\n").repeat(199) + "row := "
+  const after = ("\n" + line).repeat(199) + "\nfunc drawRow() {}"
+  draft(line + "\n" + before + "|" + after + "\n" + line)
+  reply("loadRow()")
+  assert.equal(await provideHints("go"), [{ text: "loadRow()" }])
+  const body = JSON.parse(editor.requests[0]!.body)
+  assert.equal(body.prompt, before)
+  assert.equal(body.suffix, after)
 })

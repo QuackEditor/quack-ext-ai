@@ -9,6 +9,9 @@ export interface Frame {
   after: string[]
 }
 
+// Budget each side separately so a long prefix never crowds out the suffix.
+const charactersPerSide = 16_000
+
 function nearby(lines: readonly string[], budget: number, reverse: boolean): string[] {
   const result: string[] = []
   for (let i = 0; i < lines.length; i++) {
@@ -25,8 +28,8 @@ export function frame(ctx: InlineHintContext, data: InlineHintLines): Frame | un
   if (left.length !== ctx.position.character || left.length + right.length > 2000) return
   return {
     line: ctx.position.line, left, right,
-    before: nearby(data.beforeLines, 6000 - left.length, true),
-    after: nearby(data.afterLines, 2500 - right.length, false),
+    before: nearby(data.beforeLines, charactersPerSide - left.length, true),
+    after: nearby(data.afterLines, charactersPerSide - right.length, false),
   }
 }
 

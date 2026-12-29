@@ -71,7 +71,7 @@ export function activate(): void {
       return []
     }
     if (!active()) return []
-    const data = await ctx.readLines({ beforeLines: 80, afterLines: 40 })
+    const data = await ctx.readLines({ beforeLines: 300, afterLines: 300 })
     if (!active()) return []
     const current = frame(ctx, data)
     if (!current) return []

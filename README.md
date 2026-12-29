@@ -20,11 +20,12 @@ Quack waits 250 ms after an edit. If you type part of a suggested completion, Qu
 | Key | Action |
 | --- | --- |
 | Ctrl+Alt+Space | Request a fresh suggestion. Use this to see a service error if automatic hints stop. |
+| Ctrl+Enter | Accept the current suggestion and request another at the new cursor position. |
 | Tab | Apply the whole preview, then cycle forward through alternatives. |
 | Shift+Tab | Cycle backward. |
 | Escape | Hide the preview and cancel a pending request. |
 | Ctrl+Z | Undo the entire completion cycle. |
-| Ctrl+Space | Show local words. |
+| Ctrl+Space | Show local words. With no word prefix, request a suggestion from Quack AI. |
 
 **Next Edit** compares nearby code with a recent snapshot of the same draft. For example, after renaming `row` to `item`, you can request a suggestion at another use of `row`. Red shows the existing lines and green shows the proposed replacement. The draft stays untouched until you accept.
 
@@ -34,7 +35,7 @@ These screenshots show Quack with simulated DeepSeek responses. Actual suggestio
 
 ## Code and credentials
 
-- **Context.** Quack grants access to open documents. Quack AI reads the active draft around the cursor, up to 80 lines above and 40 below. It trims the window to 6,000 characters before the cursor and 2,500 after. It sends no project paths, other tabs or previous snapshots.
+- **Context.** Quack grants access to open documents. Quack AI reads the active draft around the cursor, up to 300 lines above and 300 below. It keeps the nearest complete lines within 16,000 characters on each side, including the current line on that side. It sends no project paths, other tabs or previous snapshots.
 - **Network.** Each suggestion uses at most one request to `api.deepseek.com`. [Fill in the middle](https://api-docs.deepseek.com/guides/fim_completion/) sends the code before and after a gap to `/beta/completions`. [Next Edit](https://api-docs.deepseek.com/api/create-chat-completion/) sends a small editable region and nearby context to `/chat/completions`. Both use `deepseek-flash`.
 - **Exclusions.** Both manual and automatic requests skip [sensitive paths](src/privacy.ts) such as `.env`, `*.pem`, SSH keys and credential folders. Add project rules with **Quack AI: Edit ignore patterns**. A name like `*.local.ts` matches anywhere. Use `private/**` for a directory at the root and `**/generated/**` for nested folders. Matches ignore case. Custom rules can only exclude more files.
 - **Untitled drafts.** Both triggers work before you save a file. There is no path to check against ignore patterns. File rules cannot detect secrets inside ordinary documents. Only enable the extension in projects where you can share code with DeepSeek.
