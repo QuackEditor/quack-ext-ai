@@ -1,5 +1,6 @@
-import { accounts, commands, inlineHints, ui, type InlineHintContext, type InlineHint } from "quack"
-import { fill, frame, recentChange, reusable, rewrite, route, type Change, type Frame } from "./completion"
+import { Chat } from "./chat"
+import { accounts, commands, inlineHints, ui, webviews, type WebView, type InlineHintContext, type InlineHint } from "quack"
+import { fill, frame, gapAt, recentChange, reusable, rewrite, route, type Change, type Frame } from "./completion"
 import { complete, failure } from "./deepseek"
 import { editPatterns, excluded, patterns } from "./privacy"
 
@@ -9,11 +10,41 @@ interface Snapshot {
   frame: Frame
   path?: string
   language: string
+  indentUnit?: string
   change?: Change
   suggestion?: string
 }
 
 export function activate(): void {
+  registerChat()
+  registerCompletions()
+}
+
+function registerChat(): void {
+  const sessions = new Map<WebView, Chat>()
+  webviews.register("chat", {
+    async onOpen(_, view) {
+      const current = sessions.get(view)
+      if (current) return current.refresh()
+      const chat = new Chat(view)
+      sessions.set(view, chat)
+      view.onDispose(() => {
+        sessions.delete(view)
+        chat.dispose()
+      })
+      await chat.connect()
+    },
+    onMessage(ctx, view, action) {
+      return sessions.get(view)?.act(ctx, action)
+    },
+  })
+  commands.register("chat", { async run(ctx) { await ctx.showWebView("chat") } })
+  commands.register("chatTab", {
+    async run(ctx) { await ctx.showWebView("chat", { location: "tab" }) },
+  })
+}
+
+function registerCompletions(): void {
   // One extension instance per project. Keep only the most recent window
   // in each of a few drafts. No code, history or responses go into storage.
   const history = new Map<string, Snapshot>()
@@ -33,7 +64,7 @@ export function activate(): void {
     const login = await ctx.signIn("deepseek")
     if (login) {
       clear()
-      if (!login.sessionOnly) await ui.notify("DeepSeek key set. Select Quack AI under Project tools → Inline hint provider.")
+      if (!login.sessionOnly) await ui.notify("DeepSeek key set. Select Quackie under Project tools → Inline hint provider.")
     }
   } })
   commands.register("removeKey", { async run(ctx) {
@@ -48,7 +79,7 @@ export function activate(): void {
   commands.register("ignore", { async run(ctx) {
     if (await editPatterns(ctx)) {
       clear()
-      await ui.notify("Updated Quack AI exclusions for this project.")
+      await ui.notify("Updated Quackie exclusions for this project.")
     }
   } })
 
@@ -67,39 +98,43 @@ export function activate(): void {
     if (!await accounts.current("deepseek")) {
       if (!active()) return []
       clear()
-      if (manual) await ui.notify("Run Quack AI: Set DeepSeek API key first.")
+      if (manual) await ui.notify("Run Quackie: Set DeepSeek API key first.")
       return []
     }
     if (!active()) return []
-    const data = await ctx.readLines({ beforeLines: 80, afterLines: 40 })
+    const data = await ctx.readLines({ beforeLines: 300, afterLines: 300 })
     if (!active()) return []
     const current = frame(ctx, data)
     if (!current) return []
     const prev = history.get(draftId)
-    const last = prev && prev.path === path && prev.language === language ? prev : undefined
+    const last = prev && prev.path === path && prev.language === language && prev.indentUnit === ctx.indentUnit ? prev : undefined
     const observed = last && recentChange(last.frame, current)
-    const change = observed ?? (last && now - last.changedAt < 30000 ? last.change : undefined)
+    const recent = last && now - last.changedAt < 30000 ? last.change : undefined
+    // Keep the original name through pauses while typing its replacement.
+    const change = observed && recent && recent.line === observed.line && recent.to === observed.from
+      ? { ...observed, from: recent.from } : observed ?? recent
     forget(draftId)
     const snapshot: Snapshot = {
-      path, language, frame: current, change, changedAt: observed ? now : last?.changedAt ?? 0,
+      path, language, indentUnit: ctx.indentUnit, frame: current, change, changedAt: observed ? now : last?.changedAt ?? 0,
       expiry: setTimeout(() => history.delete(draftId), 45000),
     }
     history.set(draftId, snapshot)
     if (history.size > 6) forget(history.keys().next().value!)
-    if (!manual && last?.suggestion) {
+    const job = route(current, change, last?.frame, manual)
+    if (!manual && job.kind === "fill" && last?.suggestion) {
       const remaining = reusable(last.frame, current, last.suggestion)
       if (remaining !== undefined) {
         snapshot.suggestion = remaining
         return remaining.trim() ? [{ text: remaining }] : []
       }
     }
-    const job = route(current, change, last?.frame)
     if (!manual && job.kind === "fill" && !job.prompt.trim()) return []
     try {
       const text = await complete(job, language, signal)
       if (!active()) return []
       retryAfter = 0
-      const hint = job.kind === "fill" ? fill(job, text, ctx.position) : rewrite(job, text, ctx.position)
+      const hint = typeof text !== "string" ? fill(gapAt(current), text.insert, ctx)
+        : job.kind === "fill" ? fill(job, text, ctx) : rewrite(job, text, ctx.position)
       if (!hint) return []
       if (!hint.range) snapshot.suggestion = hint.text
       return [hint]

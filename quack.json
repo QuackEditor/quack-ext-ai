@@ -1,21 +1,40 @@
 {
   "$schema": "./.quack/manifest.schema.json",
   "id": "quack.ai",
-  "name": "Quack AI",
-  "version": "0.1.1",
-  "description": "Complete code and suggest related edits with DeepSeek Flash. Preview changes inline and press Tab to apply them.",
+  "name": "Quackie",
+  "version": "0.2.0",
+  "description": "Your AI coding companion. Complete code and preview related edits with DeepSeek Flash. Chat with Codex in a sidebar or tab on Linux.",
   "author": "QuackEditor",
   "license": "MIT",
-  "categories": ["AI", "Productivity"],
-  "icon": "assets/quack-ai.png",
-  "screenshots": ["assets/quack-ai-completion.png", "assets/quack-ai-next-edit.png"],
+  "categories": [
+    "AI",
+    "Productivity"
+  ],
+  "icon": "assets/quackie.png",
+  "screenshots": [
+    "assets/quackie-completion.png",
+    "assets/quackie-chat.png",
+    "assets/quackie-next-edit.png"
+  ],
   "api": 8,
   "main": "src/main.ts",
   "inlineHints": true,
   "commands": {
-    "setKey": { "title": "Set DeepSeek API key" },
-    "removeKey": { "title": "Remove DeepSeek API key" },
-    "ignore": { "title": "Edit ignore patterns" }
+    "setKey": {
+      "title": "Set DeepSeek API key"
+    },
+    "removeKey": {
+      "title": "Remove DeepSeek API key"
+    },
+    "ignore": {
+      "title": "Edit ignore patterns"
+    },
+    "chat": {
+      "title": "Open Chat"
+    },
+    "chatTab": {
+      "title": "Open Chat in Tab"
+    }
   },
   "permissions": {
     "documents": "read",
@@ -23,8 +42,27 @@
       "deepseek": {
         "title": "DeepSeek",
         "server": "api.deepseek.com",
-        "apiKey": { "post": ["/beta/completions", "/chat/completions"] }
+        "apiKey": {
+          "post": [
+            "/beta/completions",
+            "/chat/completions"
+          ]
+        }
       }
+    },
+    "processes": {
+      "codex": [
+        "codex",
+        "app-server",
+        "--listen",
+        "stdio://"
+      ]
+    }
+  },
+  "webviews": {
+    "chat": {
+      "title": "Quackie",
+      "entry": "dist/index.html"
     }
   }
 }
