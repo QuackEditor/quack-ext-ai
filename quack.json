@@ -16,7 +16,7 @@
     "assets/quackie-start-panel.png",
     "assets/quackie-next-edit.png"
   ],
-  "api": 10,
+  "api": 14,
   "main": "src/main.ts",
   "inlineHints": true,
   "commands": {
@@ -30,7 +30,8 @@
       "title": "Edit ignore patterns"
     },
     "chat": {
-      "title": "Open Chat"
+      "title": "Open Chat",
+      "sidebar": true
     },
     "chatTab": {
       "title": "Open Chat in Tab"

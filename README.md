@@ -6,7 +6,7 @@ Your AI companion.
 
 ## Get started
 
-Open a local project with **Quack extension API 10**. Find **Quackie** in **Settings → Extensions** and choose **Install**. For a checkout, use **Extensions: Load Folder** and select the repository root. Press **Ctrl+Shift+P** to run commands.
+Open a local project with **Quack extension API 14**. Find **Quackie** in **Settings → Extensions** and choose **Install**. For a checkout, use **Extensions: Load Folder** and select the repository root. Press **Ctrl+Shift+P** to run commands.
 
 **Upgrading from an earlier version?** Quackie now uses the extension ID `quack.quackie`. Quack treats it as a new installation. Finish any active chats and copy your project ignore patterns before uninstalling the old `quack.ai` or standalone Codex extension. Keep the Codex CLI and its login. Review project permissions, restore your exclusions and set your DeepSeek key again before selecting the new inline hint provider.
 
@@ -14,7 +14,7 @@ Open a local project with **Quack extension API 10**. Find **Quackie** in **Sett
 
 Chat requires **Linux**, a Quack build with `quack-webview` and the [Codex CLI](https://developers.openai.com/codex/cli/). Install the CLI on your PATH or in `~/.local/bin`. Run `codex login` if needed. No DeepSeek key is required for chat.
 
-1. Run **Quackie: Open Chat** for the right sidebar or **Quackie: Open Chat in Tab**. If prompted, download the WebView runtime.
+1. Open the right sidebar and click **Quackie: Open Chat**, or run **Quackie: Open Chat in Tab** from the command palette. If prompted, download the WebView runtime.
 2. Ask about the project, or select code in the editor and click **Selection** to attach a snapshot of unsaved text. Click the chip to remove it.
 3. Press **Enter** to send, **Shift+Enter** for a newline, or the stop button to interrupt. Review command and patch requests before choosing **Allow once** or **Decline**.
 
@@ -117,7 +117,7 @@ Screenshots use simulated responses. Actual suggestions vary. Quackie rejects in
 
 ## Develop
 
-Use `quack-ext` from the same API 10 build as Quack.
+Use `quack-ext` from the same API 14 build as Quack.
 
 ```sh
 bun install --frozen-lockfile
