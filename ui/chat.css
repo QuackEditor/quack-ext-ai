@@ -52,8 +52,9 @@ header svg { width: 1.5rem; height: 1.5rem }
 #history .down, #settings .down { width: 20px; height: 20px; margin-inline: -3px }
 #status { margin-left: auto; padding-left: .25rem; margin-right: .5rem; min-width: 0; flex: none; max-width: 38%; font-size: .875rem; color: var(--muted) }
 #status b { flex: none; width: .5rem; height: .5rem; border-radius: 50%; background: var(--muted) }
-#status.ready span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%) }
-#status.ready b { background: var(--success) }
+#status:is(.ready,.connecting) { width: 1.25rem; justify-content: center }
+#status:is(.ready,.connecting) span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%) }
+#status.ready b, #status.connecting:not(.delayed) b { background: var(--success) }
 #status.offline b { background: var(--error) }
 #activity { display: flex; align-items: center; flex: none; font-size: .75rem; line-height: 1.25rem; padding-inline: .375rem; background: var(--tint); color: var(--accent); border-radius: .25rem }
 #activity.waiting { padding-left: .2rem; gap: .125rem }
@@ -102,12 +103,12 @@ header svg { width: 1.5rem; height: 1.5rem }
   #archived span { display: none }
   .chat-row { padding-left: .25rem }
 }
-.spinner::before, #status:is(.working,.stopping,.connecting) b {
+.spinner::before, #status:is(.working,.stopping,.connecting.delayed) b {
   content: ''; width: .8125rem; height: .8125rem; border: .125rem solid var(--accent);
   border-right-color: transparent; border-radius: 50%; background: transparent;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .spinner::before, #status:is(.working,.stopping,.connecting) b { animation: spin 1s linear infinite }
+  .spinner::before, #status:is(.working,.stopping,.connecting.delayed) b { animation: spin 1s linear infinite }
 }
 @keyframes spin { to { transform: rotate(360deg) } }
 

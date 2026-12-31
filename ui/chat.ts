@@ -80,6 +80,8 @@ button("close").onclick = () => {
   if (state) closeChat(state.key)
 }
 
+let connectionTimer: number | undefined
+
 window.quack.onMessage(s => {
   const switched = state?.key !== s.key
   const bottom = main.scrollHeight - main.clientHeight - main.scrollTop < 50
@@ -104,7 +106,7 @@ window.quack.onMessage(s => {
     selectSession(s.key)
   }
   for (const key of drafts.keys()) if (!s.openKeys.includes(key)) drafts.delete(key)
-  button("close").hidden = !s.closable
+  button("close").disabled = !s.closable
   updateHistory(s, closeChat)
   const follow = switched ? top === undefined : bottom || s.sent !== sent
   if (pending && (s.sent !== sent || s.error)) {
@@ -128,9 +130,16 @@ window.quack.onMessage(s => {
       }
     }
   }
-  $("#status").className = s.status
+  if (switched || state?.status !== s.status) {
+    clearTimeout(connectionTimer)
+    const status = $("#status")
+    status.className = s.status
+    if (s.status === "connecting") {
+      connectionTimer = window.setTimeout(() => status.classList.add("delayed"), 200)
+    }
+  }
   $("#status span").textContent = ({
-    connecting: "Connecting…", ready: s.models.length ? "Ready" : s.model || "Ready", working: s.approval ? "Waiting for approval" : "Working…",
+    connecting: "", ready: s.models.length ? "Ready" : s.model || "Ready", working: s.approval ? "Waiting for approval" : "Working…",
     stopping: "Stopping…", offline: "Disconnected",
   })[s.status]
   $("#status").title = $("#status span").textContent!
