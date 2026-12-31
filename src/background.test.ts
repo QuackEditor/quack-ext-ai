@@ -95,3 +95,22 @@ test("only successful unseen replies survive worker exit and late acknowledgemen
   assert.equal(updates.at(-1), { running: 0, approvals: 0, unread: { b: "other" } })
   assert.equal(sent.length, before)
 })
+
+test("title turns are ephemeral and never publish chat activity", () => {
+  const handle = createAdapter()
+  const sent: Json[] = [], posted: Json[] = [], updates: Json[] = []
+  const port = { savedStatus: () => null, setStatus: (counts: Json) => { updates.push(counts); return true },
+    send: (msg: Json) => sent.push(msg), post: (msg: Json) => posted.push(msg) }
+  const output = (message: Json) => handle({ type: "output", message }, port)
+  const model = "gpt-6-luna", threadId = "temporary"
+  handle({ type: "input", message: { method: "quackie/title", params: { key: 7, model, input: "Explain" } } }, port)
+  assert.equal(fields(fields(sent[0]).params).ephemeral, true)
+  output({ id: 1, result: { thread: { id: threadId } } })
+  assert.equal(fields(fields(sent[1]).params).effort, "low")
+  output({ id: 2, result: { turn: { id: "title" } } })
+  output({ method: "item/completed", params: { threadId, item: { type: "agentMessage", text: "Window layout" } } })
+  output({ method: "turn/completed", params: { threadId, turn: { id: "title", status: "completed" } } })
+  assert.equal(posted, [{ method: "quackie/title", params: { key: 7, title: "Window layout" } }])
+  assert.equal(fields(sent.at(-1)).method, "thread/unsubscribe")
+  assert.equal(updates, [])
+})

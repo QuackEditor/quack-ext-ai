@@ -586,3 +586,29 @@ test("an approval click from a closed panel leaves other replies unread", async 
   const resume = page.input.at(-1) as { method: string, params: { threadId: string } }
   assert.equal([resume.method, resume.params.threadId], ["thread/resume", "other"])
 })
+
+test("titles use low effort once and respect manual renames", async () => {
+  const page = await startChat()
+  await page.output({ id: 3, result: { data: ["gpt-6-astra", "gpt-6-luna"].map(model =>
+    ({ model, supportedReasoningEfforts: [{ reasoningEffort: "low" }] })) } })
+  const { key, model } = await snapshot(page)
+  editor.setDocument("test.txt", "secret", {
+    selection: { start: { line: 0, character: 0 }, end: { line: 0, character: 6 } },
+  })
+  editor.answer("Selection")
+  await page.postMessage({ type: "context" })
+  await page.postMessage({ type: "send", text: "Explain" })
+  await page.output({ id: 4, result: { turn: { id: "turn" } } })
+  await page.output({ method: "turn/completed", params: { threadId: "thread", turn: { id: "turn", status: "completed" } } })
+  assert.equal(page.input.at(-1), { method: "quackie/title", params: { key, model: "gpt-6-luna",
+    input: JSON.stringify({ prompt: "Explain", attachments: "Selection · 6 chars" }) } })
+  editor.answer("My title")
+  await page.postMessage({ type: "rename", target: key })
+  await page.output({ method: "quackie/title", params: { key, title: "Generated title" } })
+  const state = await snapshot(page)
+  assert.equal(state.title, "My title")
+  assert.equal(state.model, model)
+  await page.postMessage({ type: "send", text: "Follow up" })
+  await page.output({ method: "turn/completed", params: { threadId: "thread", turn: { id: "next", status: "completed" } } })
+  assert.equal(page.input.filter(m => (m as { method: string }).method === "quackie/title").length, 1)
+})
