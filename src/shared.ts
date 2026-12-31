@@ -47,6 +47,7 @@ export type Conversation = {
   status: "connecting" | "ready" | "working" | "stopping" | "offline"
   lines: Line[]
   attachment: string
+  attachments: string[]
   error: string
   cwd: string
   models: Model[]
@@ -64,4 +65,5 @@ export type Action =
   | { type: "open", href: string }
   | { type: "send", text: string }
   | { type: "decide", id: string | number, allow: boolean }
-  | { type: "attach" | "clear" | "stop" | "new" | "retry" }
+  | { type: "remove", index: number }
+  | { type: "context" | "clear" | "stop" | "new" | "retry" }

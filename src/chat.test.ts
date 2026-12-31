@@ -1,5 +1,6 @@
 import { assert, editor, provideHints, run, test } from "quack/test"
 import type { FakeWebView } from "quack/test"
+import { titleInstruction } from "./wire"
 import type { State } from "./shared"
 
 const readOnly = { sandboxPolicy: { type: "readOnly" }, approvalPolicy: "on-request", approvalsReviewer: "user" }
@@ -17,7 +18,7 @@ async function startChat() {
   await page.output({ id: 1, result: { userAgent: "test" } })
   assert.equal(page.input.slice(1), [
     { method: "initialized" },
-    { method: "thread/start", id: 2, params: { approvalsReviewer: "user", approvalPolicy: "on-request", sandbox: "read-only", ephemeral: false } },
+    { method: "thread/start", id: 2, params: { approvalsReviewer: "user", approvalPolicy: "on-request", sandbox: "read-only", ephemeral: false, developerInstructions: titleInstruction } },
   ])
   await page.output({ id: 2, result: { thread: { id: "thread" }, model: "test", cwd: "/work/demo", sandbox: { type: "readOnly" } } })
   assert.equal(page.input[3], { id: 3, method: "model/list", params: {} })
@@ -29,7 +30,8 @@ test("a move in the middle of a response keeps the draft context, thread and pro
   editor.setDocument("test.txt", "one two", {
     selection: { start: { line: 0, character: 4 }, end: { line: 0, character: 7 } },
   })
-  await page.postMessage({ type: "attach" })
+  editor.answer("Selection")
+  await page.postMessage({ type: "context" })
   assert.equal(page.input.length, 4)
   await page.postMessage({ type: "send", text: "Explain" })
   assert.equal(page.input[4], { id: 4, method: "turn/start", params: {
@@ -361,7 +363,7 @@ test("reopen the last selected thread, load earlier messages and continue with s
   const reopened = await resumeChat("thread")
   await reopened.output({ id: 3, result: { data: [{ items: [
     { type: "userMessage", content: [{ type: "text", text: "Original\n\nSelected text:\nsecret" }] },
-    { type: "agentMessage", text: "Reply" },
+    { type: "agentMessage", text: "# Chat title: Original topic\n\nReply" },
   ] }], nextCursor: "earlier" } })
   const state = await snapshot(reopened)
   assert.equal(state.permission, "full")
@@ -426,7 +428,8 @@ test("New chat reuses the only unsent thread even while connecting and preserves
   editor.setDocument("test.txt", "hello", {
     selection: { start: { line: 0, character: 0 }, end: { line: 0, character: 5 } },
   })
-  await page.postMessage({ type: "attach" })
+  editor.answer("Selection")
+  await page.postMessage({ type: "context" })
   const blank = await snapshot(page)
   await page.postMessage({ type: "switch", target: first })
   await page.postMessage({ type: "new" })
@@ -457,10 +460,14 @@ test("closing the last saved chat leaves one blank and retains project permissio
   assert.equal(state.permission, "ask")
   assert.equal(state.sessions.map(e => [e.title, e.open]), [["New chat", true], ["Saved", false]])
   await page.postMessage({ type: "new" })
+  assert.equal([state.status, state.closable], ["ready", true])
   await page.postMessage({ type: "close", target: state.key })
-  assert.equal(page.input.length, 8)
+  assert.equal(page.input[8], { id: 8, method: "thread/unsubscribe", params: { threadId: "blank" } })
+  await page.output({ id: 9, result: { thread: { id: "fresh" }, sandbox: { type: "readOnly" } } })
+  const fresh = await snapshot(page)
+  assert.equal([fresh.key !== state.key, fresh.openKeys, fresh.permission], [true, [fresh.key], "ask"])
   await page.postMessage({ type: "switch", target: first })
-  assert.equal(page.input.at(-1), { id: 8, method: "thread/resume", params: {
+  assert.equal(page.input.at(-1), { id: 11, method: "thread/resume", params: {
     threadId: "thread", approvalPolicy: "on-request", approvalsReviewer: "user", sandbox: "read-only", excludeTurns: true,
   } })
 })
@@ -583,4 +590,53 @@ test("an approval click from a closed panel leaves other replies unread", async 
   await run("nextUnread")
   const resume = page.input.at(-1) as { method: string, params: { threadId: string } }
   assert.equal([resume.method, resume.params.threadId], ["thread/resume", "other"])
+})
+
+test("the first reply supplies a hidden title without a second turn", async () => {
+  const page = await startChat()
+  await page.postMessage({ type: "send", text: "Explain this file" })
+  const delta = (delta: string) => page.output({ method: "item/agentMessage/delta",
+    params: { threadId: "thread", itemId: "answer", delta } })
+  await delta("# Cha")
+  await delta("t title: Window")
+  const pending = await snapshot(page)
+  assert.equal(pending.lines.length, 1)
+  assert.equal(pending.title, "Explain this file")
+  await delta(" layout\n")
+  await delta("\n# Details\n")
+  await delta("Body")
+  const state = await snapshot(page)
+  assert.equal(state.title, "Window layout")
+  assert.equal(state.sessions[0]?.title, state.title)
+  assert.equal(state.lines.at(-1)?.text, "# Details\nBody")
+  await page.output({ method: "item/completed", params: { threadId: "thread",
+    item: { type: "agentMessage", id: "answer", text: "# Chat title: Window layout\n\n# Details\nBody." } } })
+  await page.output({ method: "turn/completed", params: { threadId: "thread", turn: { id: "a", status: "completed" } } })
+  assert.equal((await snapshot(page)).lines.at(-1)?.text, "# Details\nBody.")
+  assert.equal(page.input.length, 5)
+})
+
+test("ordinary Markdown headings remain visible when Codex omits the title", async () => {
+  const page = await startChat()
+  await page.postMessage({ type: "send", text: "Explain" })
+  await page.output({ method: "item/completed", params: { threadId: "thread",
+    item: { type: "agentMessage", id: "answer", text: "# Details\nBody" } } })
+  const state = await snapshot(page)
+  assert.equal(state.title, "Explain")
+  assert.equal(state.lines.at(-1)?.text, "# Details\nBody")
+})
+
+test("a new chat can close before Codex finishes opening it", async () => {
+  const page = await startChat()
+  const first = (await snapshot(page)).key
+  await page.postMessage({ type: "send", text: "One" })
+  await page.postMessage({ type: "new" })
+  const blank = await snapshot(page)
+  assert.equal([blank.status, blank.closable], ["connecting", true])
+  await page.postMessage({ type: "close", key: blank.key, target: blank.key })
+  assert.equal((await snapshot(page)).key, first)
+  await page.output({ id: 5, result: { thread: { id: "late" }, sandbox: { type: "readOnly" } } })
+  assert.equal(page.input.at(-1), { id: 6, method: "thread/unsubscribe", params: { threadId: "late" } })
+  const remaining = await snapshot(page)
+  assert.equal([remaining.key, remaining.openKeys, remaining.running], [first, [first], 1])
 })

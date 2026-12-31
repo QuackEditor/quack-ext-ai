@@ -1,4 +1,5 @@
 import { storage, type CommandContext, type Json, type WebProcess, type WebView } from "quack"
+import type { Attachment } from "./context"
 import { Session } from "./session"
 import { fields, text, type Fields } from "./wire"
 import { pageSize, type Favorite, type Permission, type SessionRow, type State } from "./shared"
@@ -12,6 +13,7 @@ type Entry = {
   updated: number
   archived: boolean
   unread: boolean
+  provisional?: boolean
   revision?: string
   live?: Session
 }
@@ -76,6 +78,7 @@ export class Chat {
       if (typeof thread !== "string" || !thread || seen.has(thread) || !text(title) || typeof updated !== "number") continue
       seen.add(thread)
       const entry = this.create(thread, text(title).slice(0, 100), updated, archived === true, unread === true || running === true)
+      entry.provisional = fields(raw).provisional === true
       if (thread === index.selected && !entry.archived) {
         this.entries.delete(this.active.key)
         this.active = entry
@@ -87,7 +90,7 @@ export class Chat {
   private save() {
     this.writes = this.writes.then(async () => {
       const entries = Array.from(this.entries.values()).filter(e => e.title && e.thread)
-        .map(({ thread, title, updated, archived, unread, live }) => ({ thread, title, updated, archived, unread, running: !!live?.busy }))
+        .map(({ thread, title, updated, archived, unread, live, provisional }) => ({ thread, title, updated, archived, unread, provisional: !!provisional, running: !!live?.busy }))
       await storage.project.set(indexKey, { permission: this.permission, selected: this.active.title ? this.active.thread : "", entries })
       if (this.storageError) {
         this.storageError = ""
@@ -108,10 +111,22 @@ export class Chat {
     await this.save()
   }
 
+  applyTitle(session: Session, title: string) {
+    const entry = this.entries.get(session.key)
+    if (!entry?.provisional || entry.live !== session) return
+    entry.title = title
+    entry.provisional = false
+    this.refresh()
+    void this.save()
+  }
+
   async changed(session: Session, prompt?: string, completed?: string) {
     const entry = this.entries.get(session.key)
     if (!entry || entry.live !== session) return
-    if (prompt && !entry.title) entry.title = prompt.replace(/\s+/g, " ").slice(0, 100)
+    if (prompt && !entry.title) {
+      entry.title = prompt.replace(/\s+/g, " ").slice(0, 100)
+      entry.provisional = true
+    }
     entry.updated = Date.now()
     entry.revision = completed
     entry.unread = !!completed
@@ -200,8 +215,8 @@ export class Chat {
 
   private closable(entry: Entry) {
     const session = entry.live
-    return !!session && !entry.archived && !session.busy && session.state.status !== "connecting" &&
-      (!!entry.title || !!this.otherOpen(entry))
+    if (!session || entry.archived || session.busy) return false
+    return !entry.title || session.state.status !== "connecting"
   }
 
   private async close(ctx: CommandContext, entry: Entry, draft: boolean) {
@@ -218,7 +233,8 @@ export class Chat {
     session.dispose()
     entry.live = undefined
     for (const [id, request] of this.requests) {
-      if (request.session === session) this.requests.delete(id)
+      // Keep a pending start long enough to release its eventual subscription.
+      if (request.session === session && request.method !== "thread/start") this.requests.delete(id)
     }
     const subscribed = this.threads.get(entry.thread) === session && this.threads.delete(entry.thread)
     if (!entry.title) this.entries.delete(entry.key)
@@ -293,6 +309,19 @@ export class Chat {
         if (this.dirty) this.refresh(this.active.live)
       }
     }, 40)
+  }
+
+  private queued: Attachment[] = []
+
+  attach(part: Attachment) {
+    const session = this.active.live
+    if (!this.connected || !session) {
+      this.queued.push(part)
+      return
+    }
+    try { session.attach([part]) }
+    catch (e) { session.state.error = String(e) }
+    this.refresh()
   }
 
   async connect() {
@@ -377,6 +406,13 @@ export class Chat {
       if (!request) return
       this.requests.delete(id)
       const { session, method } = request
+      if (method === "thread/start" && this.entries.get(session.key)?.live !== session) {
+        const threadId = text(fields(fields(m.result).thread).id)
+        if (threadId && !this.threads.has(threadId)) {
+          await this.write({ method: "thread/unsubscribe", id: ++this.next, params: { threadId } })
+        }
+        return
+      }
       if (method === "initialize") {
         if (m.error) {
           session.disconnected(text(fields(m.error).message) || "Codex initialization failed")
@@ -398,6 +434,7 @@ export class Chat {
         this.connected = true
         if (this.threads.size || match || unread) void this.save()
         if (!this.active.live?.busy) await this.open(this.active)
+        for (const part of this.queued.splice(0)) this.attach(part)
         for (const live of this.threads.values()) {
           if (live.busy) await live.loadRejoined()
         }
@@ -470,6 +507,7 @@ export class Chat {
       else if (a.type === "rename" && entry.title) {
         const title = (await ctx.prompt({ title: "Rename chat", value: entry.title }))?.trim()
         if (!title) return
+        entry.provisional = false
         entry.title = title.slice(0, 100)
         await this.save()
       } else if (a.type === "archive" && !entry.live?.busy && entry.title) {

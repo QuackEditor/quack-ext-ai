@@ -7,12 +7,12 @@
     <span id="chatTitle">New chat</span><span id="activity" hidden></span>
     <i data-icon="down"></i>
   </button>
-  <div id="status" role="status"><b></b><span>Connecting…</span></div>
-  <button id="close" hidden title="Close chat" aria-label="Close chat">
-    <i data-icon="close"></i>
-  </button>
+  <div id="status" role="status"><b></b><span></span></div>
   <button id="new" disabled title="Start a new chat" aria-label="New chat">
     <i data-icon="plus"></i>
+  </button>
+  <button id="close" disabled title="Close chat" aria-label="Close chat">
+    <i data-icon="close"></i>
   </button>
 </header>
 <section id="sessions" hidden aria-label="Project chats">
@@ -27,7 +27,7 @@
 <main>
   <button id="older" hidden><i data-icon="clock"></i>Load earlier messages</button>
   <section id="welcome">
-    <img class="symbol" src="QUACKIE_ICON" alt="">
+    <button class="symbol" type="button" aria-label="Poke Quackie">QUACKIE_MASCOT</button>
     <h1>Hi, I’m Quackie!</h1>
     <p>Ask me about this project or attach code for a closer look.</p>
     <div id="ideas">
@@ -45,13 +45,11 @@
   </section>
   <section id="error" role="alert" hidden><i data-icon="alert"></i><span></span><button id="retry">Reconnect</button></section>
   <form>
-    <button id="clear" type="button" title="Remove selection" hidden><i data-icon="clip"></i><span></span><i data-icon="close"></i></button>
+    <div id="chips"></div>
+    <div id="slash" hidden></div>
     <textarea id="prompt" rows="2" placeholder="Ask Quackie…" aria-label="Message Quackie" maxlength="12000" autofocus></textarea>
     <div id="actions">
-      <button type="button" id="attach" aria-label="Attach selection" title="Attach selected editor text" disabled>
-        <i data-icon="clip"></i>
-        <span>Selection</span>
-      </button>
+      <button type="button" id="context" title="Add context (@)" aria-label="Add context" disabled><i data-icon="plus"></i></button>
       <div id="access">
         <button type="button" id="permission" aria-expanded="false" aria-controls="permissions" disabled>
           <i data-icon="shield"></i>
@@ -93,7 +91,7 @@
           <input id="range" type="range" min="0" step="1" aria-label="Reasoning effort">
         </section>
       </div>
-      <button type="submit" id="send" title="Send (Enter)" aria-label="Send" disabled>
+      <button type="button" id="send" title="Send (Enter)" aria-label="Send" disabled>
         <i data-icon="up"></i>
       </button>
       <button type="button" id="stop" aria-label="Stop" title="Stop response" hidden>

@@ -1,5 +1,5 @@
 /**
- * The API of Quack extensions, versions 1 through 10.
+ * The API of Quack extensions, versions 1 through 16.
  *
  * Quack never waits for an extension. An extension starts when the user runs
  * one of its commands or opens one of its views, every call returns a promise, and events arrive after
@@ -123,6 +123,25 @@ declare module "quack" {
     readonly skippedDrafts: number
   }
 
+  /** API 16. A read-only native changes tab. Reuse an ID to replace its contents.
+   * Up to 500 files, 1 MiB of JSON. Paths are labels only. No checkout or disk reads. */
+  export interface ExtensionDiff {
+    readonly id: string
+    readonly title: string
+    readonly files: readonly DiffFile[]
+  }
+
+  export interface DiffFile {
+    readonly path: string
+    readonly previousPath?: string
+    readonly status?: "added" | "modified" | "removed" | "renamed" | "copied"
+    /** Unified hunks starting with @@, without file headers. Up to 3000 rows per file. */
+    readonly patch?: string
+    readonly info?: string
+    /** Zero-based source line. Omit for a file note. Unmatched notes keep their original coordinates. */
+    readonly annotations?: readonly { readonly side?: "old" | "new"; readonly line?: number; readonly author?: string; readonly body: string }[]
+  }
+
   export interface DocumentSymbol {
     readonly name: string
     /** Zero-based source line. */
@@ -156,6 +175,18 @@ declare module "quack" {
     readonly revision?: string
   }
 
+  /** API 11. Project-local, named output. Await writes in order. Each write
+   * accepts up to 256 KiB of text with ANSI SGR styling. Other terminal
+   * controls are ignored. Styles reset between writes. History keeps the latest 10,000 lines, 1 MiB and 16,384 style changes at most.
+   * Attach a project location to make the written lines clickable. */
+  export interface OutputChannel {
+    append(text: string, location?: { path: string; position?: Position }): Promise<void>
+    replace(text: string, location?: { path: string; position?: Position }): Promise<void>
+    clear(): Promise<void>
+    /** Reveal without taking keyboard focus. Fails with UserMoved like showView. */
+    show(): Promise<void>
+  }
+
   /**
    * Belongs to one run of a command or view action. Only this object can take
    * the focus. Methods that take focus fail with "UserMoved" when the user
@@ -164,6 +195,8 @@ declare module "quack" {
    * Results are capped at 1,000 items or 512 KiB of paths and excerpts.
    */
   export interface CommandContext {
+    /** API 11. Up to 8 channels per extension and 16 per project. Names are 1 to 40 characters. */
+    output(name: string): OutputChannel
     /** API 7. Open, reveal or move a registered WebView. The page starts asynchronously.
      * API 10. "existing" preserves placement, preferring a free sidebar for a new view. */
     showWebView(id: string, options?: { readonly location?: "right" | "tab" | "existing" }): Promise<WebView>
@@ -237,10 +270,11 @@ declare module "quack" {
     insertSnippet(template: string): Promise<void>
 
     /**
-     * Opens a file of the project in a tab.
+     * Opens a file of the project in a tab. API 13 accepts { symbol: "TestCart" }
+     * to jump to the first exact declaration in the current draft, like Quick Open.
      * @param path relative to the project, with forward slashes
      */
-    open(path: string, position?: Position): Promise<void>
+    open(path: string, position?: Position | { readonly symbol: string }): Promise<void>
 
     /**
      * Shows a read-only page. Without tab it covers the editor until the user
@@ -251,6 +285,8 @@ declare module "quack" {
      * await ctx.showPage({ title: "Issue 12", markdown: `# ${issue.title}\n\n${issue.body}` })
      */
     showPage(page: ExtensionPage): Promise<void>
+    /** API 16. Open a native, read-only diff with optional line comments. */
+    showDiff(diff: ExtensionDiff): Promise<void>
 
     /** Opens a view of this extension in the sidebar. */
     showView(id: string): Promise<void>
@@ -334,7 +370,12 @@ declare module "quack" {
      * command, or under `"customPrograms"`, for which the user types one. You
      * can also declare a command under targets (API 2). For those commands
      * supply a project path and, when declared, literal names. Quack inserts
-     * the path and builds an anchored filter. No shell, raw arguments or input.
+     * the path and builds an anchored filter.
+     *
+     * API 15. To pass an argument array, declare the executable name in
+     * `permissions.executables`. Even an empty array requires separate project
+     * approval. Quack runs the selected file directly without a shell.
+     * Example: `await ctx.exec("java", ["-version"])`.
      *
      * It waits for saves in progress first. The user can go on typing or switch
      * tabs, and it doesn't fail with "UserMoved". Running
@@ -348,7 +389,16 @@ declare module "quack" {
      * // "programs": { "check": ["npx", "--no-install", "tsc", "--noEmit", "--pretty", "false"] }
      * const { code, output } = await ctx.exec("check")
      */
-    exec(program: string, target?: ProgramTarget): Promise<ExecResult>
+    exec(program: string, target?: ProgramTarget | readonly string[], options?: {
+      /** API 11. Append captured output, including any ANSI styling, to this
+       * channel on completion. The returned output stays plain. */
+      output?: string
+      /** API 11. Receive plain output in order, batched at line boundaries.
+       * The last line may lack a newline. Quack awaits each callback before
+       * delivering more. Lines over 256 KiB may be skipped (truncated=true).
+       * The returned output is empty. Cannot be combined with output. */
+      onLines?: (text: string) => void | Promise<void>
+    }): Promise<ExecResult>
 
     /**
      * Shows Quack's review of what a push would send. Only the user can push.
@@ -417,6 +467,7 @@ declare module "quack" {
   }
 
   export type Icon =
+    | "flask" | "play" | "file-play" | "cursor" | "refresh" | "trash" | "output"
     | "branch" | "check" | "clock" | "close" | "commit" | "dot" | "download" | "file" | "folder" | "info"
     | "merge" | "pencil" | "plus" | "search" | "tag" | "upload" | "warning"
 
@@ -434,6 +485,10 @@ declare module "quack" {
     readonly color?: Color
     /** Whether the item has children. Quack asks `items` for them once the user expands it. */
     readonly expandable?: boolean
+    /** API 13. On expandable items, click the label or press Enter to open. The arrow still toggles children. */
+    readonly openOnClick?: boolean
+    /** API 11. Suggest opening this branch. Quack follows one suggestion per list and respects manual collapse. */
+    readonly expanded?: boolean
     /** Entries of the context menu. `action` runs them. At most 20. */
     readonly menu?: readonly { readonly id: string; readonly label: string }[]
   }
@@ -472,6 +527,9 @@ declare module "quack" {
     /** API 10. True when displayed, independently of keyboard focus. */
     readonly visible: boolean
     onVisibilityChange(handler: (visible: boolean) => void): Disposable
+    /** API 16. Update this tab and sidebar heading without reopening the view.
+     * Quack displays a single line of up to 160 characters. Pass "" to restore the manifest title. */
+    setTitle(title: string): Promise<void>
     /** Send up to 256 KiB of JSON after onOpen. */
     postMessage(message: Json): Promise<void>
     /** Moving the view leaves it, its page and its process alive. */
@@ -494,7 +552,16 @@ declare module "quack" {
     function register(id: string, provider: WebViewProvider): Disposable
   }
 
+  export interface ViewButton {
+    readonly command: string
+    readonly icon: Icon
+    readonly tooltip?: string
+    readonly disabled?: boolean
+  }
+
   export interface ViewProvider {
+    /** API 11. Up to 12 declared commands. Called with the root items on refresh. */
+    buttons?(): readonly ViewButton[]
     /**
      * Returns the rows below `parent`, or the top rows without one. At most
      * 1,000. Quack calls it when the user opens the view or expands an item,
@@ -769,6 +836,15 @@ declare module "quack" {
 
   export namespace http {
     /**
+     * API 16. Fetch a small public PNG, JPEG or WebP as a base64 data URL for
+     * an image in a WebView. No login, cookies or custom headers. The URL and
+     * redirects must use HTTPS hosts listed in permissions.hosts. Limit of
+     * 128 KiB and 1024 pixels per side. In tests, supply the data URL as the
+     * body of a GET response with editor.respond.
+     */
+    function image(url: string, options?: CallOptions): Promise<string>
+
+    /**
      * Sends an https request to a host listed in `"hosts"` in permissions, with
      * a limit of 30 seconds and a 3 MiB response. Redirects can only lead to
      * listed hosts. A request with an account needs no entry in `"hosts"`.
@@ -825,6 +901,11 @@ declare module "quack" {
     /** Shows a short message for four seconds, without taking the focus. */
     function notify(text: string, level?: "info" | "warning"): Promise<void>
 
+    /** API 12. Request a short built-in chime. Defaults to "completion".
+     * Resolves when the editor handles the request. Unavailable audio and
+     * repeat requests within one second are silently skipped. */
+    function playSound(name?: "completion" | "notification" | "warning"): Promise<void>
+
     /**
      * Shows a label in the status bar while the extension runs, or removes it
      * with null. An extension has one label, and it is hidden in a narrow window.
@@ -850,7 +931,7 @@ declare module "quack" {
 
 /** Only in *.test.ts, run by `quack-ext test`. */
 declare module "quack/test" {
-  import type { InlineHint, Annotation, CommandTarget, DocumentSymbol, EditPreview, ExtensionPage, GitDiff, GitChange, ProgramTarget, ExecResult, GitStatus, Json, Login, Position, Problem, QuackCommand, Range, ViewItem } from "quack"
+  import type { InlineHint, Annotation, CommandTarget, DocumentSymbol, EditPreview, ExtensionPage, ExtensionDiff, GitDiff, GitChange, ProgramTarget, ExecResult, GitStatus, Json, Login, Position, Problem, QuackCommand, Range, ViewItem } from "quack"
 
   /** Adds a test. Each one gets a new extension and an empty fake editor. */
   export function test(name: string, run: () => void | Promise<void>): void
@@ -862,6 +943,7 @@ declare module "quack/test" {
   export function provideHints(language: string, trigger?: "automatic" | "manual"): Promise<InlineHint[]>
 
   /** Asks a view for its rows, like opening it or expanding `parent` would. */
+  export function buttons(view: string): Promise<import("quack").ViewButton[]>
   export function items(view: string, parent?: string): Promise<ViewItem[]>
   /** Opens an item of a view, like a click. */
   export function openItem(view: string, item: string): Promise<void>
@@ -886,6 +968,8 @@ declare module "quack/test" {
 
   /** A test page and its simulated JSON lines program. No browser or child is started. */
   export interface FakeWebView {
+    /** Last title requested, or undefined before setTitle. */
+    readonly title: string | undefined
     setVisible(visible: boolean): void
     readonly location: "right" | "tab"
     readonly messages: readonly Json[]
@@ -909,6 +993,8 @@ declare module "quack/test" {
     /** The programs that `ctx.exec` was asked to run, in order. */
     readonly executed: readonly string[]
     readonly targets: readonly (ProgramTarget | undefined)[]
+    /** Argument arrays passed to exec, or undefined for a fixed command. */
+    readonly argv: readonly (readonly string[] | undefined)[]
     readonly formats: readonly string[]
     /** This extension's current annotations on a document. */
     annotations(path: string): readonly Annotation[]
@@ -939,8 +1025,13 @@ declare module "quack/test" {
     readonly pushReviews: number
     readonly requests: readonly { readonly account: string; readonly url: string; readonly method: string; readonly headers: Readonly<Record<string, string>>; readonly body: string }[]
     readonly notices: readonly { readonly text: string; readonly level: "info" | "warning" }[]
-    readonly opened: readonly { readonly path: string; readonly position?: Position }[]
+    /** Requested cues in order. Tests never open an audio device. */
+    readonly sounds: readonly ("completion" | "notification" | "warning")[]
+    readonly opened: readonly { readonly path: string; readonly position?: Position | { readonly symbol: string } }[]
+    output(name: string): string
+    readonly shownOutput?: string
     readonly pages: readonly ExtensionPage[]
+    readonly diffs: readonly ExtensionDiff[]
     readonly copied: readonly string[]
     readonly previews: readonly EditPreview[]
     setDiagnostics(items: readonly Problem[]): void

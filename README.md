@@ -15,7 +15,7 @@ Open a local project with **Quack extension API 14**. Find **Quackie** in **Sett
 Chat requires **Linux**, a Quack build with `quack-webview` and the [Codex CLI](https://developers.openai.com/codex/cli/). Install the CLI on your PATH or in `~/.local/bin`. Run `codex login` if needed. No DeepSeek key is required for chat.
 
 1. Open the right sidebar and click **Quackie: Open Chat**, or run **Quackie: Open Chat in Tab** from the command palette. If prompted, download the WebView runtime.
-2. Ask about the project, or select code in the editor and click **Selection** to attach a snapshot of unsaved text. Click the chip to remove it.
+2. Ask about the project, or select code in the editor and choose **+ → Selection** to attach a snapshot of unsaved text. Click the chip to remove it.
 3. Press **Enter** to send, **Shift+Enter** for a newline, or the stop button to interrupt. Review command and patch requests before choosing **Allow once** or **Decline**.
 
 Click the model beside Send to adjust reasoning effort. Click the model name in the popup to switch models. The slider follows the levels Codex offers for that model. The reset arrow restores its default effort. Your last selection carries over to new chats and restarts. If the combination is unavailable, Quackie uses your Codex settings.
@@ -28,9 +28,21 @@ Quackie renders Markdown as Codex replies. Click a file link to open it in a Qua
 
 ![Quackie chat with project and code review prompts](assets/quackie-start-panel.png)
 
+### Bring editor context into chat
+
+Right-click a selection, editor, file, tab or folder and choose **Ask Quackie** under Extensions. This docks chat with an attachment ready for your question. A folder attaches its path only. Nothing is sent until you send the message.
+
+Click **+** in the composer or type **@** after a space to choose the current file, selection, open tabs, symbol, Problems, tracked Git changes, project file or text search hits. Symbols include source up to the next outline entry. Attach up to eight snapshots totaling 896 KiB after JSON encoding. Quackie reserves the remaining 128 KiB for your prompt, project instructions and message metadata. Click a chip to remove it. Attach again to pick up later edits.
+
+Type **/** for prompt shortcuts. Use `/review`, `/explain`, `/fix`, `/test`, `/plan`, `/refactor`, `/commit` or `/compact`, followed by any details. These send instructions to Codex with the current attachments and chat permissions. For example, attach Problems and type `/fix`. The compact shortcut requests a handoff summary and keeps your history.
+
+Use **Manage Slash Commands** for your own prompts and **Edit Chat Instructions** for text included with every message in this project. Save empty text to remove an entry. **Toggle Chat Sounds** enables completion, failure and approval cues while the chat view is connected. Sounds start off.
+
 ### Switch and resume chats
 
 Click **New chat** (+) to start another conversation, even while a reply is running. There is only one unsent chat. Clicking + again returns to it with its draft and selection. Click the chat title at the top left to switch between chats or search this project’s titles. Running chats appear first. **!** means a chat needs approval and **●** marks an unread reply. Stop and approval buttons apply to the displayed chat. Concurrent chats work in the same project folder and can edit the same files.
+
+New chats ask Codex to include a short title in the first reply. Quackie uses it in chat history and hides it from the conversation. This needs no extra model turn. If Codex skips the title, the first prompt stays as the title. Manual renames take precedence.
 
 Click **×** in the header or chat list to close an open chat. Stop a running reply first. Quackie asks before discarding an unsent draft or attachment. Saved chats leave **Open** and remain in history. Select one to resume it with the current project permissions.
 
@@ -69,7 +81,20 @@ Use the permissions button beside the paperclip between turns. The setting start
 
 For requests sent to you, Quackie declines wider write grants and patches it cannot display in full.
 
-The completion exclusions below apply to DeepSeek requests only. They do not restrict the Codex CLI or text you attach to chat.
+The exclusions below apply to DeepSeek requests only. They do not restrict the Codex CLI or text you attach to chat.
+
+## Editor actions with DeepSeek
+
+Set a DeepSeek key as described below. These commands work independently of automatic completions and Codex. Quack asks for document editing, project read and Git read permissions. Requests can incur charges.
+
+- Select a block in a named file and press **Ctrl+K** or choose **Edit Selection with DeepSeek**. Describe the change, review the native comparison and choose Apply to change the draft in one undo step. If the key is taken, rebind the command in Settings.
+- Choose **Fix Diagnostic with DeepSeek** to pick a Problem in the current file. The nearest appears first. Review the proposed change before applying it.
+- Select code and choose **Generate Tests with DeepSeek** to open a new unsaved test file. Check imports and save it where you want it.
+- Run **Review Changes with DeepSeek** for the project, or right-click a file or tab to narrow the review. Choose staged, unstaged on disk, or unstaged including loaded drafts. Reviews cover tracked text changes. A truncated diff, skipped draft, unsupported path, excluded file or patch over 48,000 characters stops the request.
+
+Open a finding to jump to source. Purple AI annotations appear when the reviewed line matches the loaded draft. Right-click a finding for its explanation, a proposed fix, a chat follow-up or dismissal. Rerun after editing. **Show Review Findings** returns to the list and **Clear Review** removes it. Results last until the extension stops.
+
+Edits and tests send up to 16,000 characters of selected or diagnostic-region text, up to 3,000 surrounding characters on each side, the file extension and instructions or diagnostic. Review sends the chosen patch including paths. All use the DeepSeek chat endpoint and respect exclusions. Check your diff for secrets before sending.
 
 ## Inline completions and Next Edit
 
@@ -108,7 +133,7 @@ Screenshots use simulated responses. Actual suggestions vary. Quackie rejects in
 
 ### Completion data and credentials
 
-- **Context.** Quack grants access to open documents. Quackie reads the active draft around the cursor, up to 300 lines above and 300 below. It keeps the nearest complete lines within 16,000 characters on each side, including the current line on that side. It sends no project paths, other tabs or previous snapshots.
+- **Context.** For inline completions, Quackie reads the active draft around the cursor, up to 300 lines above and 300 below. It keeps the nearest complete lines within 16,000 characters on each side, including the current line on that side. It sends no project paths, other tabs or previous snapshots.
 - **Network.** Each suggestion uses at most one request to `api.deepseek.com`. [Fill in the middle](https://api-docs.deepseek.com/guides/fim_completion/) sends the code before and after a gap to `/beta/completions`. [Next Edit](https://api-docs.deepseek.com/api/create-chat-completion/) sends a small editable region and nearby context to `/chat/completions`. Both use `deepseek-flash`.
 - **Exclusions.** Both manual and automatic requests skip [sensitive paths](src/privacy.ts) such as `.env`, `*.pem`, SSH keys and credential folders. Add project rules with **Quackie: Edit ignore patterns**. A name like `*.local.ts` matches anywhere. Use `private/**` for a directory at the root and `**/generated/**` for nested folders. Matches ignore case. Custom rules can only exclude more files.
 - **Untitled drafts.** Both triggers work before you save a file. There is no path to check against ignore patterns. File rules cannot detect secrets inside ordinary documents. Only enable the extension in projects where you can share code with DeepSeek.
@@ -127,4 +152,4 @@ quack-ext check . --json
 quack-ext test . --json
 ```
 
-The build inlines the chat UI and duck icon into `dist/index.html`. Commit that file with UI changes. The test editor simulates accounts, HTTP responses, WebViews and the CLI. The tests need no API key or network. Run **Extensions: Reload** in Quack after editing the TypeScript.
+The build inlines the chat UI, duck icon and welcome illustration into `dist/index.html`. Commit that file with UI changes. The test editor simulates accounts, HTTP responses, WebViews and the CLI. The tests need no API key or network. Run **Extensions: Reload** in Quack after editing the TypeScript.

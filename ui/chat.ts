@@ -1,3 +1,4 @@
+import { setWelcomeHidden } from "./peek"
 import { icon } from "./icons"
 import { conversation, renderCommands } from "./commands"
 import { updatePicker } from "./picker"
@@ -52,6 +53,20 @@ document.addEventListener("pointerdown", dismissPermissions)
 document.addEventListener("focusin", dismissPermissions)
 
 function resize() {
+  const slash = $("#slash")
+  slash.hidden = !/^\/[a-z]*$/.test(input.value)
+  if (!slash.hidden) {
+    const matches = ["review", "explain", "fix", "test", "plan", "refactor", "commit", "compact"]
+      .map(name => "/" + name).filter(name => name.startsWith(input.value))
+    slash.replaceChildren(...matches.map(name => {
+      const option = document.createElement("button")
+      option.type = "button"
+      option.textContent = name
+      option.onclick = () => { input.value = name + " "; input.focus(); resize() }
+      return option
+    }))
+    slash.hidden = !matches.length
+  }
   input.style.height = "auto"
   input.style.height = input.scrollHeight + "px"
   button("send").disabled = state?.status !== "ready" || !input.value.trim() || !!pending
@@ -65,6 +80,8 @@ function closeChat(target: number) {
 button("close").onclick = () => {
   if (state) closeChat(state.key)
 }
+
+let connectionTimer: number | undefined
 
 window.quack.onMessage(s => {
   const switched = state?.key !== s.key
@@ -90,7 +107,7 @@ window.quack.onMessage(s => {
     selectSession(s.key)
   }
   for (const key of drafts.keys()) if (!s.openKeys.includes(key)) drafts.delete(key)
-  button("close").hidden = !s.closable
+  button("close").disabled = !s.closable
   updateHistory(s, closeChat)
   const follow = switched ? top === undefined : bottom || s.sent !== sent
   if (pending && (s.sent !== sent || s.error)) {
@@ -114,13 +131,20 @@ window.quack.onMessage(s => {
       }
     }
   }
-  $("#status").className = s.status
+  if (switched || state?.status !== s.status) {
+    clearTimeout(connectionTimer)
+    const status = $("#status")
+    status.className = s.status
+    if (s.status === "connecting") {
+      connectionTimer = window.setTimeout(() => status.classList.add("delayed"), 200)
+    }
+  }
   $("#status span").textContent = ({
-    connecting: "Connecting…", ready: s.models.length ? "Ready" : s.model || "Ready", working: s.approval ? "Waiting for approval" : "Working…",
+    connecting: "", ready: s.models.length ? "Ready" : s.model || "Ready", working: s.approval ? "Waiting for approval" : "Working…",
     stopping: "Stopping…", offline: "Disconnected",
   })[s.status]
   $("#status").title = $("#status span").textContent!
-  $("#welcome").hidden = s.lines.length > 0
+  setWelcomeHidden(s.lines.length > 0)
   const rows = conversation(s.lines)
   // Trimming old history can shift an expanded group to a different row.
   const expanded = new Set(Array.from(log.querySelectorAll<HTMLDetailsElement>("details[open]"), d => d.dataset.group!))
@@ -139,7 +163,18 @@ window.quack.onMessage(s => {
     if (old && !Array.isArray(old) && old.role === line.role && old.text === line.text) return
     row.className = line.role
     if (line.role === "codex") renderMarkdown(row, line.text, s.cwd)
-    else row.textContent = line.text
+    else if (line.role === "you") {
+      const attachment = /\n\n↳ ([^\n]+)$/.exec(line.text)
+      row.textContent = line.text.slice(0, attachment?.index)
+      if (attachment) {
+        const context = document.createElement("div")
+        const label = document.createElement("span")
+        label.textContent = attachment[1]!
+        context.className = "request-context"
+        context.append(icon("clip"), label)
+        row.append(context)
+      }
+    } else row.textContent = line.text
   })
   previous = rows
   $("#approval").hidden = !s.approval
@@ -151,11 +186,21 @@ window.quack.onMessage(s => {
   $("#error span").textContent = s.error
   button("retry").hidden = s.status !== "offline"
   button("new").disabled = !s.connected
-  button("attach").disabled = s.status !== "ready"
   button("older").hidden = !s.older
   button("older").disabled = s.loading || s.status !== "ready"
-  button("clear").hidden = !s.attachment
-  $("#clear span").textContent = s.attachment
+  button("context").disabled = s.status !== "ready"
+  if (switched || s.attachment !== state?.attachment) {
+    $("#chips").replaceChildren(...s.attachments.map((label, index) => {
+      const chip = document.createElement("button")
+      chip.type = "button"
+      chip.title = "Remove " + label
+      const span = document.createElement("span")
+      span.textContent = label
+      chip.append(icon("clip"), span, icon("close"))
+      chip.onclick = () => post({ type: "remove", index })
+      return chip
+    }))
+  }
   button("send").hidden = s.status === "working" || s.status === "stopping"
   button("stop").hidden = !button("send").hidden
   button("stop").disabled = s.status === "stopping"
@@ -167,7 +212,7 @@ window.quack.onMessage(s => {
 })
 
 button("older").onclick = () => post({ type: "older" })
-for (const type of ["new", "stop", "retry", "attach", "clear"] as const) {
+for (const type of ["new", "stop", "retry", "context"] as const) {
   button(type).onclick = () => {
     post({ type })
     input.focus()
@@ -185,16 +230,24 @@ for (const idea of document.querySelectorAll<HTMLButtonElement>("#ideas button")
     resize()
   }
 }
-input.oninput = resize
+input.oninput = event => {
+  const pos = input.selectionStart
+  if (event instanceof InputEvent && event.data === "@" && !event.isComposing && state?.status === "ready" && /(?:^|\s)@$/.test(input.value.slice(0, pos))) {
+    input.setRangeText("", pos - 1, pos, "end")
+    post({ type: "context" })
+  }
+  resize()
+}
 window.onresize = resize
 input.onkeydown = e => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
     e.preventDefault()
-    input.form!.requestSubmit()
+    sendMessage()
   }
 }
-input.form!.onsubmit = e => {
-  e.preventDefault()
+// Ombrine does not reliably submit the form from Enter or a button click.
+button("send").onclick = sendMessage
+function sendMessage() {
   if (button("send").disabled) return
   try {
     post({ type: "send", text: input.value })

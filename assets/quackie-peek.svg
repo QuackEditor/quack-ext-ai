@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="480" viewBox="0 0 1254 1254">
+  <title>Quackie</title>
+  <defs>
+    <radialGradient id="sun" gradientUnits="userSpaceOnUse" cx="430" cy="374" r="792">
+      <stop stop-color="#fff78f"/>
+      <stop offset=".34" stop-color="#ffe454"/>
+      <stop offset=".76" stop-color="#ffd33b"/>
+      <stop offset="1" stop-color="#ffb21b"/>
+    </radialGradient>
+    <linearGradient id="fold" x1="0" y1="0" x2=".85" y2="1">
+      <stop stop-color="#ffcf24"/>
+      <stop offset=".58" stop-color="#ffb51a"/>
+      <stop offset="1" stop-color="#f88712"/>
+    </linearGradient>
+    <linearGradient id="light" x1="0" y1="0" x2=".4" y2="1">
+      <stop stop-color="#fffdd0" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#fff9af" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="tangerine" x1=".4" y1="0" x2=".53" y2="1">
+      <stop stop-color="#ffb447"/>
+      <stop offset=".44" stop-color="#ff862b"/>
+      <stop offset="1" stop-color="#f74d20"/>
+    </linearGradient>
+    <clipPath id="body">
+      <path d="M288 575C299 436 410 331 555 331C680 331 751 397 808 511
+        C849 592 912 617 1000 632C1023 636 1070 582 1100 582
+        C1137 582 1141 642 1114 697C1107 711 1110 738 1098 778
+        C1060 907 914 983 747 983C583 983 470 922 424 795
+        C398 723 343 720 313 654Z"/>
+    </clipPath>
+    <clipPath id="bill">
+      <path d="M117 628C117 581 177 554 251 560C304 564 320 552 362 552
+        C428 552 494 586 494 629C494 680 400 707 287 708C185 709 117 678 117 628Z"/>
+    </clipPath>
+  </defs>
+
+  <g id="peek">
+    <path fill="url(#tangerine)" d="M642 954H698V994C719 1026 682 1032 635 1027Q600 1024 604 1006Q606 995 642 985Z
+      M733 958H800V992C826 1000 821 1029 781 1029H741C705 1029 706 1003 733 991Z"/>
+    <g clip-path="url(#body)">
+      <path fill="url(#sun)" d="M280 320H1140V990H280Z"/>
+      <path fill="url(#fold)" d="M375 796C558 1026 1028 933 1135 600V1000H375Z"/>
+      <path fill="url(#light)" d="M280 565C351 415 505 340 657 351L656 310H280Z"/>
+      <path fill="url(#light)" d="M990 639Q1052 651 1125 594L1110 563Z"/>
+    </g>
+
+    <path id="wing" d="M758 743C781 823 916 856 960 772" fill="none" stroke="#f88a13" stroke-width="34" stroke-linecap="round"/>
+
+    <g id="head">
+      <g fill="#382315">
+        <ellipse cx="347" cy="518" rx="18" ry="26" transform="rotate(19 347 518)"/>
+        <ellipse cx="516" cy="556" rx="20" ry="29" transform="rotate(19 516 556)"/>
+      </g>
+      <g clip-path="url(#bill)">
+        <path fill="url(#tangerine)" d="M110 545H500V710H110Z"/>
+        <path fill="#f64d20" opacity=".7" d="M110 632C182 705 393 674 502 629V715H110Z"/>
+        <path fill="url(#light)" d="M110 620C196 575 358 614 454 573L424 542H110Z"/>
+      </g>
+      <path id="ticks" d="M278 306L320 346M354 253L377 309" fill="none" stroke="#ff8119" stroke-width="36" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>

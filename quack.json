@@ -44,6 +44,55 @@
     },
     "nextUnread": {
       "title": "Next unread reply"
+    },
+    "ask": {
+      "title": "Ask Quackie",
+      "menus": [
+        "selection",
+        "editor",
+        "file",
+        "tab",
+        "folder"
+      ]
+    },
+    "edit": {
+      "title": "Edit Selection with DeepSeek",
+      "menus": [
+        "selection"
+      ],
+      "shortcut": "Ctrl+K"
+    },
+    "fix": {
+      "title": "Fix Diagnostic with DeepSeek",
+      "menus": [
+        "editor",
+        "selection"
+      ]
+    },
+    "tests": {
+      "title": "Generate Tests with DeepSeek",
+      "menus": [
+        "selection"
+      ]
+    },
+    "review": {
+      "title": "Review Changes with DeepSeek",
+      "menus": ["file", "tab"]
+    },
+    "findings": {
+      "title": "Show Review Findings"
+    },
+    "clearReview": {
+      "title": "Clear Review"
+    },
+    "sounds": {
+      "title": "Toggle Chat Sounds"
+    },
+    "instructions": {
+      "title": "Edit Chat Instructions"
+    },
+    "prompts": {
+      "title": "Manage Slash Commands"
     }
   },
   "statusBar": {
@@ -77,7 +126,7 @@
     }
   },
   "permissions": {
-    "documents": "read",
+    "documents": "edit",
     "accounts": {
       "deepseek": {
         "title": "DeepSeek",
@@ -100,12 +149,20 @@
         "--listen",
         "stdio://"
       ]
-    }
+    },
+    "project": "read",
+    "git": "read"
   },
   "webviews": {
     "chat": {
       "title": "Quackie",
       "entry": "dist/index.html"
+    }
+  },
+  "views": {
+    "review": {
+      "title": "Quackie Review",
+      "icon": "search"
     }
   }
 }
