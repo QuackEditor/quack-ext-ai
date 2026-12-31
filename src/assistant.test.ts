@@ -1,5 +1,6 @@
 import { assert, editor, items, openItem, run, runAction, test } from "quack/test"
 import type { Json } from "quack"
+import { displayPrompt } from "./wire"
 import type { State } from "./shared"
 
 const path = "src/demo.ts"
@@ -166,6 +167,7 @@ test("large unsaved tabs reach the turn intact and oversized additions leave exi
   assert.ok(state.error.includes("extra.ts"))
   await page.postMessage({ type: "send", text: "Compare" })
   const turn = page.input.at(-1) as { params: { input: { text: string }[] } }
-  assert.ok(turn.params.input[0]!.text === "Compare\n\nAttached context:\none.ts\n" + first + "\n\ntwo.ts\n" + second)
+  assert.ok(turn.params.input[0]!.text === "Compare\n\nAttached context: one.ts, two.ts\none.ts\n" + first + "\n\ntwo.ts\n" + second)
+  assert.equal(displayPrompt(turn.params.input[0]!.text), "Compare\n\n↳ one.ts, two.ts")
   page.close()
 })

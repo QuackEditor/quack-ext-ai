@@ -3,7 +3,7 @@ import type { Chat } from "./chat"
 import { projectLink } from "./link"
 import { storage, type CommandContext, type Json } from "quack"
 import { supports, type Approval, type CommandLine, type Favorite, type Line, type Permission, type Conversation } from "./shared"
-import { splitReply, titleInstruction, displayPrompt, fields, text, type Fields } from "./wire"
+import { contextMarker, selectionMarker, splitReply, titleInstruction, displayPrompt, fields, text, type Fields } from "./wire"
 
 // Codex carries overrides into later turns. Always send all three settings,
 // including when the user returns to read-only after granting more access.
@@ -284,8 +284,8 @@ export class Session {
           const parts = this.parts
           const label = s.attachment
           const attachment = parts.length === 1 && parts[0]!.label.startsWith("Selection · ")
-            ? "\n\nSelected text:\n" + parts[0]!.content
-            : parts.length ? "\n\nAttached context:\n" + parts.map(p => p.label + "\n" + p.content).join("\n\n") : ""
+            ? selectionMarker + parts[0]!.content
+            : parts.length ? contextMarker + (parts.length > 1 ? " " + label : "") + "\n" + parts.map(p => p.label + "\n" + p.content).join("\n\n") : ""
           const input = await expand(prompt) + attachment
           const params: Record<string, Json> = { ...permissions(s.permission), threadId: this.thread, input: [{ type: "text", text: input, text_elements: [] }] }
           if (this.override) {
