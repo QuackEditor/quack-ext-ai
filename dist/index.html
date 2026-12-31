@@ -48,9 +48,8 @@ header svg { width: 1.5rem; height: 1.5rem }
 /* Match Quack’s 20px toolbar icon canvas independently of the label size. */
 #close svg, #new svg { width: 20px; height: 20px }
 #history { font-size: .9375rem; min-width: 0; height: 100%; padding-inline: .25rem; gap: .375rem }
-#history svg { color: var(--muted) }
-#history .down { width: 1.25rem }
-#settings .down { width: .95rem }
+#history .clock { color: var(--muted) }
+#history .down, #settings .down { width: 20px; height: 20px; margin-inline: -3px }
 #status { margin-left: auto; padding-left: .25rem; margin-right: .5rem; min-width: 0; flex: none; max-width: 38%; font-size: .875rem; color: var(--muted) }
 #status b { flex: none; width: .5rem; height: .5rem; border-radius: 50%; background: var(--muted) }
 #status.ready span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%) }
@@ -214,7 +213,6 @@ textarea::placeholder { max-width: 100% }
 #model { font-weight: 500 }
 #level { color: var(--muted); padding-left: .375rem; border-left: 1px solid var(--hover) }
 #level:empty { display: none }
-#settings .down { width: 1rem; height: 1rem; stroke-width: 2; color: var(--muted) }
 #settings[aria-expanded=true] .down { transform: rotate(180deg); color: var(--accent) }
 #permission { color: var(--muted) }
 #permission:hover { color: var(--fg) }
