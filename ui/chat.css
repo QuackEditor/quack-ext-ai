@@ -13,7 +13,7 @@
   --tint: color-mix(in srgb, var(--accent) 15%, transparent);
   --pad: clamp(.75rem, 3.5vw, 1.5rem);
   --small: .875rem;
-  --bar: 2.375rem;
+  --bar: 26px; /* Quack panelHeaderHeight and panelClose width */
   background: var(--bg);
   color: var(--fg);
 }
@@ -41,7 +41,8 @@ button:where(#close, #new, .row-close, .row-action, #star, #reset, #context) {
 }
 .row-close { border-radius: 50% }
 
-header { flex: 0 0 var(--bar); gap: 0; background: var(--surface); border-bottom: 1px solid var(--edge) }
+header { position: relative; flex: 0 0 var(--bar); gap: 0; background: var(--surface) }
+header::after { content: ""; position: absolute; inset: auto 0 0; height: 1px; background: var(--edge); pointer-events: none }
 #close, #new { width: var(--bar); height: 100% }
 header svg { width: 1.5rem; height: 1.5rem }
 /* Match Quack’s 20px toolbar icon canvas independently of the label size. */
