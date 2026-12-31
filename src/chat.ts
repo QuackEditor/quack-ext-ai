@@ -215,8 +215,8 @@ export class Chat {
 
   private closable(entry: Entry) {
     const session = entry.live
-    return !!session && !entry.archived && !session.busy && session.state.status !== "connecting" &&
-      (!!entry.title || !!this.otherOpen(entry))
+    if (!session || entry.archived || session.busy) return false
+    return !entry.title || session.state.status !== "connecting"
   }
 
   private async close(ctx: CommandContext, entry: Entry, draft: boolean) {
@@ -233,7 +233,8 @@ export class Chat {
     session.dispose()
     entry.live = undefined
     for (const [id, request] of this.requests) {
-      if (request.session === session) this.requests.delete(id)
+      // Keep a pending start long enough to release its eventual subscription.
+      if (request.session === session && request.method !== "thread/start") this.requests.delete(id)
     }
     const subscribed = this.threads.get(entry.thread) === session && this.threads.delete(entry.thread)
     if (!entry.title) this.entries.delete(entry.key)
@@ -405,6 +406,13 @@ export class Chat {
       if (!request) return
       this.requests.delete(id)
       const { session, method } = request
+      if (method === "thread/start" && this.entries.get(session.key)?.live !== session) {
+        const threadId = text(fields(fields(m.result).thread).id)
+        if (threadId && !this.threads.has(threadId)) {
+          await this.write({ method: "thread/unsubscribe", id: ++this.next, params: { threadId } })
+        }
+        return
+      }
       if (method === "initialize") {
         if (m.error) {
           session.disconnected(text(fields(m.error).message) || "Codex initialization failed")

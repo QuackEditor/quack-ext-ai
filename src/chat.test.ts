@@ -460,10 +460,14 @@ test("closing the last saved chat leaves one blank and retains project permissio
   assert.equal(state.permission, "ask")
   assert.equal(state.sessions.map(e => [e.title, e.open]), [["New chat", true], ["Saved", false]])
   await page.postMessage({ type: "new" })
+  assert.equal([state.status, state.closable], ["ready", true])
   await page.postMessage({ type: "close", target: state.key })
-  assert.equal(page.input.length, 8)
+  assert.equal(page.input[8], { id: 8, method: "thread/unsubscribe", params: { threadId: "blank" } })
+  await page.output({ id: 9, result: { thread: { id: "fresh" }, sandbox: { type: "readOnly" } } })
+  const fresh = await snapshot(page)
+  assert.equal([fresh.key !== state.key, fresh.openKeys, fresh.permission], [true, [fresh.key], "ask"])
   await page.postMessage({ type: "switch", target: first })
-  assert.equal(page.input.at(-1), { id: 8, method: "thread/resume", params: {
+  assert.equal(page.input.at(-1), { id: 11, method: "thread/resume", params: {
     threadId: "thread", approvalPolicy: "on-request", approvalsReviewer: "user", sandbox: "read-only", excludeTurns: true,
   } })
 })
@@ -620,4 +624,19 @@ test("ordinary Markdown headings remain visible when Codex omits the title", asy
   const state = await snapshot(page)
   assert.equal(state.title, "Explain")
   assert.equal(state.lines.at(-1)?.text, "# Details\nBody")
+})
+
+test("a new chat can close before Codex finishes opening it", async () => {
+  const page = await startChat()
+  const first = (await snapshot(page)).key
+  await page.postMessage({ type: "send", text: "One" })
+  await page.postMessage({ type: "new" })
+  const blank = await snapshot(page)
+  assert.equal([blank.status, blank.closable], ["connecting", true])
+  await page.postMessage({ type: "close", key: blank.key, target: blank.key })
+  assert.equal((await snapshot(page)).key, first)
+  await page.output({ id: 5, result: { thread: { id: "late" }, sandbox: { type: "readOnly" } } })
+  assert.equal(page.input.at(-1), { id: 6, method: "thread/unsubscribe", params: { threadId: "late" } })
+  const remaining = await snapshot(page)
+  assert.equal([remaining.key, remaining.openKeys, remaining.running], [first, [first], 1])
 })
