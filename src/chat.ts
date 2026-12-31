@@ -34,6 +34,7 @@ export class Chat {
   private requests = new Map<number, { method: string, session: Session }>()
   private timer?: number
   private posting = false
+  private viewTitle?: string
   private dirty = false
   private closed = false
   permission: Permission = "read"
@@ -296,7 +297,13 @@ export class Chat {
       this.posting = true
       try {
         const entry = this.active, revision = entry.revision
-        await this.view.postMessage(this.snapshot())
+        const snapshot = this.snapshot()
+        await this.view.postMessage(snapshot)
+        // An empty title restores the manifest label for a new chat.
+        if (snapshot.title !== this.viewTitle && entry === this.active) {
+          await this.view.setTitle(snapshot.title)
+          this.viewTitle = snapshot.title
+        }
         if (revision && entry === this.active && this.view.visible && !this.closed &&
             entry.revision === revision && entry.live?.displayedTurn === revision) {
           await this.seen(entry, revision)

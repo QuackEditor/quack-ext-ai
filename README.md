@@ -6,7 +6,7 @@ Your AI companion.
 
 ## Get started
 
-Open a local project with **Quack extension API 14**. Find **Quackie** in **Settings → Extensions** and choose **Install**. For a checkout, use **Extensions: Load Folder** and select the repository root. Press **Ctrl+Shift+P** to run commands.
+Open a local project with **Quack extension API 16**. Find **Quackie** in **Settings → Extensions** and choose **Install**. For a checkout, use **Extensions: Load Folder** and select the repository root. Press **Ctrl+Shift+P** to run commands.
 
 **Upgrading from an earlier version?** Quackie now uses the extension ID `quack.quackie`. Quack treats it as a new installation. Finish any active chats and copy your project ignore patterns before uninstalling the old `quack.ai` or standalone Codex extension. Keep the Codex CLI and its login. Review project permissions, restore your exclusions and set your DeepSeek key again before selecting the new inline hint provider.
 
@@ -42,7 +42,7 @@ Use **Manage Slash Commands** for your own prompts and **Edit Chat Instructions*
 
 Click **New chat** (+) to start another conversation, even while a reply is running. There is only one unsent chat. Clicking + again returns to it with its draft and selection. Click the chat title at the top left to switch between chats or search this project’s titles. Running chats appear first. **!** means a chat needs approval and **●** marks an unread reply. Stop and approval buttons apply to the displayed chat. Concurrent chats work in the same project folder and can edit the same files.
 
-New chats ask Codex to include a short title in the first reply. Quackie uses it in chat history and hides it from the conversation. This needs no extra model turn. If Codex skips the title, the first prompt stays as the title. Manual renames take precedence.
+New chats ask Codex to include a short title in the first reply. Quackie uses it in the tab, sidebar heading and chat history and hides it from the conversation. This needs no extra model turn. If Codex skips the title, the first prompt stays as the title. Manual renames take precedence.
 
 Click **×** in the header or chat list to close an open chat. Stop a running reply first. Quackie asks before discarding an unsent draft or attachment. Saved chats leave **Open** and remain in history. Select one to resume it with the current project permissions.
 
@@ -142,7 +142,7 @@ Screenshots use simulated responses. Actual suggestions vary. Quackie rejects in
 
 ## Develop
 
-Use `quack-ext` from the same API 14 build as Quack.
+Use `quack-ext` from the same API 16 build as Quack.
 
 ```sh
 bun install --frozen-lockfile
