@@ -222,11 +222,12 @@ window.onresize = resize
 input.onkeydown = e => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
     e.preventDefault()
-    input.form!.requestSubmit()
+    sendMessage()
   }
 }
-input.form!.onsubmit = e => {
-  e.preventDefault()
+// Ombrine does not reliably submit the form from Enter or a button click.
+button("send").onclick = sendMessage
+function sendMessage() {
   if (button("send").disabled) return
   try {
     post({ type: "send", text: input.value })
