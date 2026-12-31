@@ -18,6 +18,7 @@
   background: var(--bg);
   color: var(--fg);
 }
+::selection { background-color: color-mix(in srgb, var(--accent) 35%, transparent); color: var(--fg) }
 * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--hover) transparent }
 [hidden] { display: none !important }
 body { margin: 0; height: 100vh; display: flex; flex-direction: column; container-type: inline-size }
