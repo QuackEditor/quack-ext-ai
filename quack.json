@@ -16,7 +16,7 @@
     "assets/quackie-start-panel.png",
     "assets/quackie-next-edit.png"
   ],
-  "api": 16,
+  "api": 14,
   "main": "src/main.ts",
   "inlineHints": true,
   "commands": {
