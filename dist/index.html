@@ -138,12 +138,13 @@ main > section { width: min(100%, 48rem); margin: 0 auto; padding-inline: var(--
 article { margin: 1.25rem 0; white-space: pre-wrap }
 article.you {
   position: sticky; top: min(0px, 40% - var(--prompt-height, 0px)); z-index: 1;
-  background: var(--surface); padding-block: .625rem; margin-block: .625rem;
+  pointer-events: none; padding-block: .625rem; margin-block: .625rem;
 }
 article.you > div {
+  pointer-events: auto;
   margin-left: auto; width: fit-content; max-width: 92%; padding: .5rem .875rem;
   border-radius: 1rem 1rem .25rem 1rem;
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
   box-shadow: inset 0 0 0 1px var(--tint);
 }
 .request-context {
