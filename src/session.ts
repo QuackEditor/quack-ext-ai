@@ -1,4 +1,4 @@
-import { checkAttachments, context, cue, expand, selection, type Attachment } from "./context"
+import { checkAttachments, context, cue, expand, type Attachment } from "./context"
 import type { Chat } from "./chat"
 import { projectLink } from "./link"
 import { storage, type CommandContext, type Json } from "quack"
@@ -272,8 +272,8 @@ export class Session {
             if (!confirmed || !this.chat.selected(this) || thread !== this.thread || s.status !== "ready") return
           }
           await this.chat.setPermission(mode)
-        } else if (a.type === "attach" || a.type === "context") {
-          const parts = a.type === "attach" ? [await selection(ctx)] : await context(ctx)
+        } else if (a.type === "context") {
+          const parts = await context(ctx)
           if (this.chat.selected(this) && s.status === "ready") this.attach(parts)
         } else if (a.type === "send" && text(a.text).trim()) {
           const prompt = text(a.text).trim()

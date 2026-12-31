@@ -66,4 +66,4 @@ export type Action =
   | { type: "send", text: string }
   | { type: "decide", id: string | number, allow: boolean }
   | { type: "remove", index: number }
-  | { type: "context" | "attach" | "clear" | "stop" | "new" | "retry" }
+  | { type: "context" | "clear" | "stop" | "new" | "retry" }

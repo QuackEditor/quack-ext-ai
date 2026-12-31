@@ -35,7 +35,7 @@ svg { flex: none; width: 1.25rem; height: 1.25rem; fill: none; stroke: currentCo
 svg:is(.pencil,.folder,.archive,.terminal) { stroke-width: 1.15 }
 svg.stop { fill: currentColor; stroke: none }
 :is(#chatTitle, .chat-name, #model, #name, #chips span, #status span) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
-button:where(#close, #new, .row-close, .row-action, #star, #reset, #attach) {
+button:where(#close, #new, .row-close, .row-action, #star, #reset) {
   flex: none; width: 1.5rem; height: 1.5rem; padding: 0; justify-content: center; color: var(--muted);
 }
 :is(#close, #new, .row-close) { border-radius: 50% }
@@ -180,7 +180,6 @@ textarea::placeholder { max-width: 100% }
 #access { margin-right: auto }
 #actions button { border-radius: .25rem }
 #actions button[aria-expanded=true] { border-radius: 0 }
-#actions #attach { width: auto; padding-inline: .25rem; gap: .25rem }
 #picker, #choose { min-width: 0 }
 #permission, #settings { white-space: nowrap; gap: .25rem; padding-inline: .375rem }
 #settings { max-width: 100%; background: var(--rest) }
@@ -206,10 +205,6 @@ textarea::placeholder { max-width: 100% }
 .decisions button { padding: .375rem .75rem; border-radius: .375rem }
 #decline { background: var(--rest); border: 1px solid var(--edge) }
 #decline:hover { background: var(--hover) }
-@container (max-width: 36rem) {
-  #attach span { display: none }
-  #actions #attach { width: 1.5rem; padding: 0 }
-}
 @container (max-width: 29rem) {
   #permission { padding-inline: .125rem }
   #permission:is([value=ask],[value=auto]) span { display: none }

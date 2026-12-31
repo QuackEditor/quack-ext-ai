@@ -29,7 +29,8 @@ test("a move in the middle of a response keeps the draft context, thread and pro
   editor.setDocument("test.txt", "one two", {
     selection: { start: { line: 0, character: 4 }, end: { line: 0, character: 7 } },
   })
-  await page.postMessage({ type: "attach" })
+  editor.answer("Selection")
+  await page.postMessage({ type: "context" })
   assert.equal(page.input.length, 4)
   await page.postMessage({ type: "send", text: "Explain" })
   assert.equal(page.input[4], { id: 4, method: "turn/start", params: {
@@ -426,7 +427,8 @@ test("New chat reuses the only unsent thread even while connecting and preserves
   editor.setDocument("test.txt", "hello", {
     selection: { start: { line: 0, character: 0 }, end: { line: 0, character: 5 } },
   })
-  await page.postMessage({ type: "attach" })
+  editor.answer("Selection")
+  await page.postMessage({ type: "context" })
   const blank = await snapshot(page)
   await page.postMessage({ type: "switch", target: first })
   await page.postMessage({ type: "new" })

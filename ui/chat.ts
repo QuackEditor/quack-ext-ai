@@ -165,7 +165,6 @@ window.quack.onMessage(s => {
   $("#error span").textContent = s.error
   button("retry").hidden = s.status !== "offline"
   button("new").disabled = !s.connected
-  button("attach").disabled = s.status !== "ready"
   button("older").hidden = !s.older
   button("older").disabled = s.loading || s.status !== "ready"
   button("context").disabled = s.status !== "ready"
@@ -192,7 +191,7 @@ window.quack.onMessage(s => {
 })
 
 button("older").onclick = () => post({ type: "older" })
-for (const type of ["new", "stop", "retry", "attach", "context"] as const) {
+for (const type of ["new", "stop", "retry", "context"] as const) {
   button(type).onclick = () => {
     post({ type })
     input.focus()
