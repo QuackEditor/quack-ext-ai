@@ -153,7 +153,18 @@ window.quack.onMessage(s => {
     if (old && !Array.isArray(old) && old.role === line.role && old.text === line.text) return
     row.className = line.role
     if (line.role === "codex") renderMarkdown(row, line.text, s.cwd)
-    else row.textContent = line.text
+    else if (line.role === "you") {
+      const attachment = /\n\n↳ ([^\n]+)$/.exec(line.text)
+      row.textContent = line.text.slice(0, attachment?.index)
+      if (attachment) {
+        const context = document.createElement("div")
+        const label = document.createElement("span")
+        label.textContent = attachment[1]!
+        context.className = "request-context"
+        context.append(icon("clip"), label)
+        row.append(context)
+      }
+    } else row.textContent = line.text
   })
   previous = rows
   $("#approval").hidden = !s.approval
