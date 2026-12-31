@@ -36,7 +36,7 @@ svg { flex: none; width: 1.25rem; height: 1.25rem; fill: none; stroke: currentCo
 svg:is(.pencil,.folder,.archive,.terminal) { stroke-width: 1.15 }
 svg.stop { fill: currentColor; stroke: none }
 :is(#chatTitle, .chat-name, #model, #name, #chips span, #status span) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
-button:where(#close, #new, .row-close, .row-action, #star, #reset) {
+button:where(#close, #new, .row-close, .row-action, #star, #reset, #context) {
   flex: none; width: 1.5rem; height: 1.5rem; padding: 0; justify-content: center; color: var(--muted);
 }
 :is(#close, #new, .row-close) { border-radius: 50% }
@@ -265,7 +265,6 @@ button[aria-pressed=true] .check { color: var(--accent); margin-left: auto }
   appearance: none; width: 1rem; height: 1rem; margin-top: -.3125rem;
   background: var(--accent); border: 2px solid var(--surface); border-radius: 50%; box-shadow: 0 0 0 1px var(--accent);
 }
-#context { color: var(--muted); font-weight: 600; padding-inline: .25rem }
 #chips, #slash:not([hidden]) { display: flex; flex-wrap: wrap; column-gap: .375rem; max-height: 18vh; overflow: auto }
 #chips button, #slash button { font-size: var(--small) }
 #slash button { color: var(--accent); margin-bottom: .25rem }
@@ -319,7 +318,7 @@ button[aria-pressed=true] .check { color: var(--accent); margin-left: auto }
     <div id="slash" hidden></div>
     <textarea id="prompt" rows="2" placeholder="Ask Quackie…" aria-label="Message Quackie" maxlength="12000" autofocus></textarea>
     <div id="actions">
-      <button type="button" id="context" title="Attach context (@)" aria-label="Attach context" disabled>@</button>
+      <button type="button" id="context" title="Add context (@)" aria-label="Add context" disabled><i data-icon="plus"></i></button>
       <div id="access">
         <button type="button" id="permission" aria-expanded="false" aria-controls="permissions" disabled>
           <i data-icon="shield"></i>

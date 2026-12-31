@@ -15,7 +15,7 @@ Open a local project with **Quack extension API 14**. Find **Quackie** in **Sett
 Chat requires **Linux**, a Quack build with `quack-webview` and the [Codex CLI](https://developers.openai.com/codex/cli/). Install the CLI on your PATH or in `~/.local/bin`. Run `codex login` if needed. No DeepSeek key is required for chat.
 
 1. Open the right sidebar and click **Quackie: Open Chat**, or run **Quackie: Open Chat in Tab** from the command palette. If prompted, download the WebView runtime.
-2. Ask about the project, or select code in the editor and choose **@ → Selection** to attach a snapshot of unsaved text. Click the chip to remove it.
+2. Ask about the project, or select code in the editor and choose **+ → Selection** to attach a snapshot of unsaved text. Click the chip to remove it.
 3. Press **Enter** to send, **Shift+Enter** for a newline, or the stop button to interrupt. Review command and patch requests before choosing **Allow once** or **Decline**.
 
 Click the model beside Send to adjust reasoning effort. Click the model name in the popup to switch models. The slider follows the levels Codex offers for that model. The reset arrow restores its default effort. Your last selection carries over to new chats and restarts. If the combination is unavailable, Quackie uses your Codex settings.
@@ -32,7 +32,7 @@ Quackie renders Markdown as Codex replies. Click a file link to open it in a Qua
 
 Right-click a selection, editor, file, tab or folder and choose **Ask Quackie** under Extensions. This docks chat with an attachment ready for your question. A folder attaches its path only. Nothing is sent until you send the message.
 
-Click **@** or type it after a space to choose the current file, selection, open tabs, symbol, Problems, tracked Git changes, project file or text search hits. Symbols include source up to the next outline entry. Attach up to eight snapshots totaling 896 KiB after JSON encoding. Quackie reserves the remaining 128 KiB for your prompt, project instructions and message metadata. Click a chip to remove it. Attach again to pick up later edits.
+Click **+** in the composer or type **@** after a space to choose the current file, selection, open tabs, symbol, Problems, tracked Git changes, project file or text search hits. Symbols include source up to the next outline entry. Attach up to eight snapshots totaling 896 KiB after JSON encoding. Quackie reserves the remaining 128 KiB for your prompt, project instructions and message metadata. Click a chip to remove it. Attach again to pick up later edits.
 
 Type **/** for prompt shortcuts. Use `/review`, `/explain`, `/fix`, `/test`, `/plan`, `/refactor`, `/commit` or `/compact`, followed by any details. These send instructions to Codex with the current attachments and chat permissions. For example, attach Problems and type `/fix`. The compact shortcut requests a handoff summary and keeps your history.
 
