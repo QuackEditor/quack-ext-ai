@@ -108,7 +108,7 @@ header { flex: 0 0 var(--bar); padding: 0 .5rem; background: var(--surface); bor
 
 /* Start screen and conversation */
 main { min-height: 0; flex: 1; overflow: auto; display: flex; flex-direction: column }
-main > section, footer { width: min(100%, 48rem); margin: 0 auto; padding-inline: var(--pad) }
+main > section { width: min(100%, 48rem); margin: 0 auto; padding-inline: var(--pad) }
 #older { margin: .625rem auto 0; color: var(--accent) }
 #welcome { margin: auto; padding-block: 1rem; text-align: center }
 .symbol { display: block; margin: 0 auto; width: min(65%, clamp(5rem, 21vh, 11rem)); aspect-ratio: 1; filter: drop-shadow(0 .25rem .4rem #0002) }
@@ -174,22 +174,10 @@ article.commands { color: var(--muted); white-space: normal; font-size: .9375rem
 }
 
 /* Composer */
-footer { padding-block: .5rem var(--pad) }
-form, #approval { background: var(--surface); border: 1px solid var(--edge); border-radius: .375rem; padding: .5rem }
-form:focus-within {
-  border-color: var(--accent);
-  outline: 1px solid var(--accent);
-  outline-offset: -1px;
-  box-shadow: 0 0 0 2px var(--tint);
-}
-/* At fractional zoom Ombrine rounds the border down, while Quack rounds
-   a focused field to two physical pixels starting at 150%. */
-@media (min-resolution: 1.5dppx) and (max-resolution: 1.99dppx) {
-  form:focus-within { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 2px var(--tint) }
-}
+form { margin: 0; padding: .5rem; background: var(--surface); border-top: 1px solid var(--edge) }
 textarea { display: block; width: 100%; resize: none; outline: none; padding: .125rem .25rem; max-height: 25vh; min-height: 2rem; margin-bottom: .5rem }
 textarea::placeholder { max-width: 100% }
-#actions { position: relative; gap: .375rem; padding-top: .5rem; border-top: 1px solid var(--edge) }
+#actions { position: relative; gap: .375rem }
 #access { margin-right: auto }
 #actions button { border-radius: .25rem }
 #actions button[aria-expanded=true] { border-radius: 0 }
@@ -209,10 +197,10 @@ textarea::placeholder { max-width: 100% }
 #send:disabled { background: var(--rest); color: var(--muted); box-shadow: inset 0 0 0 1px var(--edge); opacity: 1 }
 #chips button { max-width: 100%; color: var(--accent); background: var(--tint); border-radius: .25rem; margin-bottom: .5rem }
 #chips button:hover { background: var(--hover) }
-#error, #approval { margin-bottom: .5rem; overflow: auto; max-height: 30vh; overflow-wrap: anywhere; font-size: var(--small) }
+#error, #approval { margin: .5rem auto; width: min(calc(100% - 2 * var(--pad)), 45rem); overflow: auto; max-height: 30vh; overflow-wrap: anywhere; font-size: var(--small) }
 #error { color: var(--error); align-items: start; padding: .25rem }
 #retry { margin-left: auto; color: var(--fg); background: var(--rest) }
-#approval { padding: .75rem }
+#approval { padding: .75rem; background: var(--surface); border: 1px solid var(--edge); border-radius: .375rem }
 .approval-title svg { color: var(--accent) }
 #approval pre { white-space: pre-wrap; background: var(--bg); margin-block: .625rem }
 .decisions { justify-content: flex-end; gap: .5rem }
