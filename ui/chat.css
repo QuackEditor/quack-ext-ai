@@ -39,10 +39,10 @@ svg.stop { fill: currentColor; stroke: none }
 button:where(#close, #new, .row-close, .row-action, #star, #reset, #context) {
   flex: none; width: 1.5rem; height: 1.5rem; padding: 0; justify-content: center; color: var(--muted);
 }
-:is(#close, #new, .row-close) { border-radius: 50% }
+.row-close { border-radius: 50% }
 
-/* Same flat toolbar and round close/new targets as Quack's tab strip. */
-header { flex: 0 0 var(--bar); padding: 0 .5rem; background: var(--surface); border-bottom: 1px solid var(--edge); gap: .25rem }
+header { flex: 0 0 var(--bar); gap: 0; background: var(--surface); border-bottom: 1px solid var(--edge) }
+#close, #new { width: var(--bar); height: 100% }
 #history { min-width: 0; height: 100%; padding-inline: .25rem; gap: .375rem }
 #history svg { color: var(--muted) }
 #history .down, #settings .down { width: .95rem }
@@ -55,7 +55,6 @@ header { flex: 0 0 var(--bar); padding: 0 .5rem; background: var(--surface); bor
 #activity svg { color: inherit; width: 1rem; height: 1rem }
 @container (max-width: 20rem) {
   #status span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%) }
-  header { gap: .125rem; padding-inline: .25rem }
 }
 
 /* Search and command lists */
