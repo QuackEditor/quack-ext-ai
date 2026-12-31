@@ -150,4 +150,4 @@ quack-ext check . --json
 quack-ext test . --json
 ```
 
-The build inlines the chat UI and duck icon into `dist/index.html`. Commit that file with UI changes. The test editor simulates accounts, HTTP responses, WebViews and the CLI. The tests need no API key or network. Run **Extensions: Reload** in Quack after editing the TypeScript.
+The build inlines the chat UI, duck icon and welcome illustration into `dist/index.html`. Commit that file with UI changes. The test editor simulates accounts, HTTP responses, WebViews and the CLI. The tests need no API key or network. Run **Extensions: Reload** in Quack after editing the TypeScript.

@@ -108,8 +108,8 @@ main { min-height: 0; flex: 1; overflow: auto; display: flex; flex-direction: co
 main > section, footer { width: min(100%, 48rem); margin: 0 auto; padding-inline: var(--pad) }
 #older { margin: .625rem auto 0; color: var(--accent) }
 #welcome { margin: auto; padding-block: 1rem; text-align: center }
-.symbol { display: block; margin: 0 auto; width: clamp(3rem, 11vh, 5rem); filter: drop-shadow(0 .25rem .4rem #0002) }
-#welcome h1 { font-size: 1.375rem; line-height: 1.3; font-weight: 600; letter-spacing: -.025em; margin: 1rem 0 .375rem }
+.symbol { display: block; margin: 0 auto; width: min(65%, clamp(5rem, 21vh, 11rem)); aspect-ratio: 1; filter: drop-shadow(0 .25rem .4rem #0002) }
+#welcome h1 { font-size: 1.375rem; line-height: 1.3; font-weight: 600; letter-spacing: -.025em; margin: .25rem 0 .375rem }
 #welcome p { color: var(--muted); font-size: .9375rem; max-width: 30ch; margin: auto; text-wrap: balance }
 #ideas { margin: 1.5rem auto 0; max-width: 17.5rem; padding-block: .375rem; border-block: 1px solid var(--edge) }
 #ideas button { width: 100%; padding: .4375rem .625rem; gap: .625rem; font-size: .9375rem; text-align: left; border-radius: .25rem }
@@ -118,7 +118,7 @@ main > section, footer { width: min(100%, 48rem); margin: 0 auto; padding-inline
 #ideas button:is(:hover,:focus-visible) svg { color: var(--fg) }
 @media (max-height: 480px) {
   #welcome { padding-block: .5rem }
-  .symbol { width: 2.5rem }
+  .symbol { width: 4rem }
   #welcome h1 { margin-top: .375rem; font-size: 1.125rem }
   #ideas { margin-top: .75rem }
 }
