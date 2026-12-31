@@ -1,4 +1,4 @@
-import { registerSettings, target, type Ask, type Attachment } from "./context"
+import { checkAttachments, registerSettings, target, type Ask, type Attachment } from "./context"
 import { guarded, registerTools } from "./tools"
 import { Chat, type Category } from "./chat"
 import { accounts, commands, inlineHints, ui, webviews, type WebView, type InlineHintContext, type InlineHint } from "quack"
@@ -57,7 +57,8 @@ function registerChat(): Ask {
     },
   })
   const ask: Ask = async (ctx, part) => {
-    if (!part.content || part.content.length > 24000) return ui.notify("Choose a nonempty selection up to 24,000 characters.", "warning")
+    if (!part.content) return ui.notify("Choose nonempty text to attach.", "warning")
+    checkAttachments([part])
     const view = await ctx.showWebView("chat", { location: "right" })
     const chat = sessions.get(view)
     if (chat) chat.attach(part)

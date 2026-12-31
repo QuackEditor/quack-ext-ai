@@ -144,3 +144,28 @@ test("project shortcuts and sounds are opt-in and chat context uses live editor 
   assert.equal(editor.sounds, ["completion"])
   page.close()
 })
+
+test("large unsaved tabs reach the turn intact and oversized additions leave existing chips alone", async () => {
+  const first = "a".repeat(320000) + " first end"
+  const second = "🌍".repeat(80000) + " second end"
+  editor.setDocument("one.ts", first)
+  editor.setDocument("two.ts", second)
+  editor.setDocument("extra.ts", "<".repeat(60000))
+  await run("chat")
+  const page = editor.webView("chat")!
+  await page.output({ id: 1, result: {} })
+  await page.output({ id: 2, result: { thread: { id: "thread" }, sandbox: { type: "readOnly" } } })
+  editor.answer("Open tabs")
+  editor.answer(["one.ts", "two.ts"])
+  await page.postMessage({ type: "context" })
+  editor.answer("Current file")
+  await page.postMessage({ type: "context" })
+  await new Promise<void>(resolve => setTimeout(resolve, 120))
+  const state = page.messages.at(-1) as State
+  assert.equal(state.attachments, ["one.ts", "two.ts"])
+  assert.ok(state.error.includes("extra.ts"))
+  await page.postMessage({ type: "send", text: "Compare" })
+  const turn = page.input.at(-1) as { params: { input: { text: string }[] } }
+  assert.ok(turn.params.input[0]!.text === "Compare\n\nAttached context:\none.ts\n" + first + "\n\ntwo.ts\n" + second)
+  page.close()
+})

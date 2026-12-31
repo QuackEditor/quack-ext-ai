@@ -32,7 +32,7 @@ Quackie renders Markdown as Codex replies. Click a file link to open it in a Qua
 
 Right-click a selection, editor, file, tab or folder and choose **Ask Quackie** under Extensions. This docks chat with an attachment ready for your question. A folder attaches its path only. Nothing is sent until you send the message.
 
-Click **@** or type it after a space to choose the current file, selection, open tabs, symbol, Problems, tracked Git changes, project file or text search hits. Symbols include source up to the next outline entry. Attach up to eight snapshots totaling 24,000 characters. Click a chip to remove it. Attach again to pick up later edits.
+Click **@** or type it after a space to choose the current file, selection, open tabs, symbol, Problems, tracked Git changes, project file or text search hits. Symbols include source up to the next outline entry. Attach up to eight snapshots totaling 896 KiB after JSON encoding. Quackie reserves the remaining 128 KiB for your prompt, project instructions and message metadata. Click a chip to remove it. Attach again to pick up later edits.
 
 Type **/** for prompt shortcuts. Use `/review`, `/explain`, `/fix`, `/test`, `/plan`, `/refactor`, `/commit` or `/compact`, followed by any details. These send instructions to Codex with the current attachments and chat permissions. For example, attach Problems and type `/fix`. The compact shortcut requests a handoff summary and keeps your history.
 

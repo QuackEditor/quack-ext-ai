@@ -4,6 +4,38 @@ import { fields, text } from "./wire"
 export type Attachment = { label: string, content: string }
 export type Ask = (ctx: CommandContext, attachment: Attachment) => Promise<void>
 
+// WebProcess accepts 1 MiB per JSON line. Reserve 128 KiB for the prompt,
+// project instructions, model settings and protocol envelope.
+const attachmentBudget = 896 * 1024
+const sizes = new WeakMap<Attachment, number>()
+
+function size(part: Attachment) {
+  const cached = sizes.get(part)
+  if (cached !== undefined) return cached
+  // Count UTF-8 bytes after JSON quoting and Go's HTML escaping. Include
+  // the label and separators used when composing a multi-file prompt.
+  const value = JSON.stringify(part.label + "\n" + part.content + "\n\n")
+  let bytes = value.length - 2
+  for (let i = 0; i < value.length && bytes <= attachmentBudget; i++) {
+    const c = value.charCodeAt(i)
+    if (c === 38 || c === 60 || c === 62 || c === 0x2028 || c === 0x2029) bytes += 5
+    else if (c >= 0xd800 && c <= 0xdbff) { bytes += 2; i++ }
+    else if (c >= 0x800) bytes += 2
+    else if (c >= 0x80) bytes++
+  }
+  sizes.set(part, bytes)
+  return bytes
+}
+
+export function checkAttachments(parts: Attachment[]) {
+  if (parts.length > 8) throw Error("Attach up to eight items.")
+  let remaining = attachmentBudget
+  for (const part of parts) {
+    remaining -= size(part)
+    if (remaining < 0) throw Error(part.label + " exceeds the remaining attachment space. Attach a selection or remove other items (896 KiB encoded total).")
+  }
+}
+
 export async function active() {
   const doc = await documents.active()
   if (!doc) throw Error("Open a named text document first.")
@@ -52,13 +84,10 @@ export async function context(ctx: CommandContext): Promise<Attachment[]> {
     const paths = await ctx.pickMany((await ctx.listTabs()).items.map(t => ({ label: t.path, note: t.dirty ? "Draft" : "", value: t.path })))
     if (!paths?.length) return []
     if (paths.length > 8) throw Error("Choose up to eight tabs.")
-    const parts = []
-    let remaining = 24000
+    const parts: Attachment[] = []
     for (const path of paths) {
-      const part = await file(ctx, path)
-      remaining -= part.content.length
-      if (remaining < 0) throw Error("Choose tabs totaling at most 24,000 characters.")
-      parts.push(part)
+      parts.push(await file(ctx, path))
+      checkAttachments(parts)
     }
     return parts
   }

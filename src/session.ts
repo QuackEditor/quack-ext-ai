@@ -1,4 +1,4 @@
-import { context, cue, expand, selection, type Attachment } from "./context"
+import { checkAttachments, context, cue, expand, selection, type Attachment } from "./context"
 import type { Chat } from "./chat"
 import { projectLink } from "./link"
 import { storage, type CommandContext, type Json } from "quack"
@@ -36,8 +36,7 @@ export class Session {
 
   attach(parts: Attachment[]) {
     const next = [...this.parts, ...parts]
-    if (next.length > 8 || next.reduce((n, p) => n + p.content.length, 0) > 24000)
-      throw Error("Attach up to eight items and 24,000 characters in total.")
+    checkAttachments(next)
     this.parts = next
     this.state.attachments = next.map(p => p.label)
     this.state.attachment = this.state.attachments.join(", ")
