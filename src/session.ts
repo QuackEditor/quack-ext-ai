@@ -3,7 +3,7 @@ import type { Chat } from "./chat"
 import { projectLink } from "./link"
 import { storage, type CommandContext, type Json } from "quack"
 import { supports, type Approval, type CommandLine, type Favorite, type Line, type Permission, type Conversation } from "./shared"
-import { displayPrompt, fields, text, type Fields } from "./wire"
+import { splitReply, titleInstruction, displayPrompt, fields, text, type Fields } from "./wire"
 
 // Codex carries overrides into later turns. Always send all three settings,
 // including when the user returns to read-only after granting more access.
@@ -47,7 +47,7 @@ export class Session {
     else this.parts.splice(index, 1)
     this.attach([])
   }
-  private answers = new Map<string, Line>()
+  private answers = new Map<string, { line?: Line, pending: string }>()
   private approvals: Approval[] = []
   private group = 0
   private commands = new Map<string, CommandLine>()
@@ -184,7 +184,7 @@ export class Session {
     this.refresh()
     const access = { approvalsReviewer: "user", approvalPolicy: "on-request", sandbox: "read-only" }
     if (thread) await this.request(resume, { ...access, threadId: thread, excludeTurns: true })
-    else await this.request(start, { ...access, ephemeral: false })
+    else await this.request(start, { ...access, ephemeral: false, developerInstructions: titleInstruction })
   }
 
   private async loadPage() {
@@ -210,7 +210,9 @@ export class Session {
           const prompt = item.content.map(part => text(fields(part).text)).join("\n")
           this.line({ role: "you", text: displayPrompt(prompt) })
         } else if (item.type === "agentMessage") {
-          this.line({ role: "codex", text: text(item.text) })
+          const { title, body } = splitReply(text(item.text), true)
+          if (title) this.chat.applyTitle(this, title)
+          if (body) this.line({ role: "codex", text: body })
         } else if (item.type === "commandExecution") {
           this.command(item, true)
         } else if (item.type === "fileChange" && Array.isArray(item.changes)) {
@@ -435,15 +437,24 @@ export class Session {
         s.error = text(fields(p.error).message).slice(0, 1000)
       } else if (method === "item/agentMessage/delta" || (method === "item/completed" && item.type === "agentMessage")) {
         const key = text(p.itemId ?? item.id)
-        let line = this.answers.get(key)
-        if (!line) {
-          line = { role: "codex", text: "" }
-          this.answers.set(key, line)
-          this.line(line)
+        const done = method === "item/completed"
+        const answer = this.answers.get(key) ?? { pending: "" }
+        if (done) this.answers.delete(key)
+        else this.answers.set(key, answer)
+        if (!done && answer.line) {
+          answer.line.text += text(p.delta)
+        } else {
+          const raw = done ? text(item.text) || answer.line?.text || answer.pending : answer.pending + text(p.delta)
+          const { title, body } = splitReply(raw, done)
+          if (title) this.chat.applyTitle(this, title)
+          if (answer.line) answer.line.text = body
+          else if (body) {
+            answer.pending = ""
+            answer.line = { role: "codex", text: body }
+            this.line(answer.line)
+          } else answer.pending = raw.slice(0, 256)
         }
-        line.text = method === "item/completed" ? text(item.text) || line.text : line.text + text(p.delta)
         this.trim()
-        if (method === "item/completed") this.answers.delete(key)
       } else if (method === "item/started" && item.type === "fileChange" && Array.isArray(item.changes)) {
         const changes = item.changes.map(fields)
         const patch = changes.map(change => text(change.path) + "\n" + text(change.diff)).join("\n")

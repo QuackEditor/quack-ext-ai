@@ -1,4 +1,3 @@
-import { titleWorker } from "./titles"
 import type { BackgroundHandler } from "quack"
 import { displayPrompt, fields, text, type Fields } from "./wire"
 
@@ -23,7 +22,6 @@ type Live = {
 // when a new extension host starts its request numbering again at one.
 export function createAdapter(): BackgroundHandler {
   let next = 0, generation = 0
-  const titles = titleWorker(() => ++next)
   let initialized = false, attached = false
   let initializing: number | undefined
   const requests = new Map<number, Request>()
@@ -72,7 +70,6 @@ export function createAdapter(): BackgroundHandler {
   function input(m: Fields, port: Port) {
     const method = text(m.method), p = fields(m.params)
     const thread = text(p.threadId)
-    if (method === "quackie/title") return titles.start(p, port)
     if (method === "quackie/seen") {
       // A late acknowledgement must never clear a later reply.
       if (typeof p.turnId === "string" && unread.get(thread) === p.turnId) {
@@ -171,7 +168,6 @@ export function createAdapter(): BackgroundHandler {
 
   function output(m: Fields, port: Port) {
     const method = text(m.method), p = fields(m.params)
-    if (titles.output(m, port)) return
     if (!method && typeof m.id === "number") return response(m, m.id, port)
     const thread = text(p.threadId), live = running.get(thread)
     if (typeof m.id === "number" || typeof m.id === "string") {
@@ -212,7 +208,6 @@ export function createAdapter(): BackgroundHandler {
     }
     if (event.type === "detach" || event.type === "attach") {
       generation++
-      titles.detach(port)
       for (const id of threads.keys()) release(id, port)
       attached = false
       initializing = undefined

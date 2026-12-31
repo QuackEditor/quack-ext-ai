@@ -1,5 +1,6 @@
 import { assert, editor, provideHints, run, test } from "quack/test"
 import type { FakeWebView } from "quack/test"
+import { titleInstruction } from "./wire"
 import type { State } from "./shared"
 
 const readOnly = { sandboxPolicy: { type: "readOnly" }, approvalPolicy: "on-request", approvalsReviewer: "user" }
@@ -17,7 +18,7 @@ async function startChat() {
   await page.output({ id: 1, result: { userAgent: "test" } })
   assert.equal(page.input.slice(1), [
     { method: "initialized" },
-    { method: "thread/start", id: 2, params: { approvalsReviewer: "user", approvalPolicy: "on-request", sandbox: "read-only", ephemeral: false } },
+    { method: "thread/start", id: 2, params: { approvalsReviewer: "user", approvalPolicy: "on-request", sandbox: "read-only", ephemeral: false, developerInstructions: titleInstruction } },
   ])
   await page.output({ id: 2, result: { thread: { id: "thread" }, model: "test", cwd: "/work/demo", sandbox: { type: "readOnly" } } })
   assert.equal(page.input[3], { id: 3, method: "model/list", params: {} })
@@ -362,7 +363,7 @@ test("reopen the last selected thread, load earlier messages and continue with s
   const reopened = await resumeChat("thread")
   await reopened.output({ id: 3, result: { data: [{ items: [
     { type: "userMessage", content: [{ type: "text", text: "Original\n\nSelected text:\nsecret" }] },
-    { type: "agentMessage", text: "Reply" },
+    { type: "agentMessage", text: "# Chat title: Original topic\n\nReply" },
   ] }], nextCursor: "earlier" } })
   const state = await snapshot(reopened)
   assert.equal(state.permission, "full")
@@ -587,28 +588,36 @@ test("an approval click from a closed panel leaves other replies unread", async 
   assert.equal([resume.method, resume.params.threadId], ["thread/resume", "other"])
 })
 
-test("titles use low effort once and respect manual renames", async () => {
+test("the first reply supplies a hidden title without a second turn", async () => {
   const page = await startChat()
-  await page.output({ id: 3, result: { data: ["gpt-6-astra", "gpt-6-luna"].map(model =>
-    ({ model, supportedReasoningEfforts: [{ reasoningEffort: "low" }] })) } })
-  const { key, model } = await snapshot(page)
-  editor.setDocument("test.txt", "secret", {
-    selection: { start: { line: 0, character: 0 }, end: { line: 0, character: 6 } },
-  })
-  editor.answer("Selection")
-  await page.postMessage({ type: "context" })
-  await page.postMessage({ type: "send", text: "Explain" })
-  await page.output({ id: 4, result: { turn: { id: "turn" } } })
-  await page.output({ method: "turn/completed", params: { threadId: "thread", turn: { id: "turn", status: "completed" } } })
-  assert.equal(page.input.at(-1), { method: "quackie/title", params: { key, model: "gpt-6-luna",
-    input: JSON.stringify({ prompt: "Explain", attachments: "Selection · 6 chars" }) } })
-  editor.answer("My title")
-  await page.postMessage({ type: "rename", target: key })
-  await page.output({ method: "quackie/title", params: { key, title: "Generated title" } })
+  await page.postMessage({ type: "send", text: "Explain this file" })
+  const delta = (delta: string) => page.output({ method: "item/agentMessage/delta",
+    params: { threadId: "thread", itemId: "answer", delta } })
+  await delta("# Cha")
+  await delta("t title: Window")
+  const pending = await snapshot(page)
+  assert.equal(pending.lines.length, 1)
+  assert.equal(pending.title, "Explain this file")
+  await delta(" layout\n")
+  await delta("\n# Details\n")
+  await delta("Body")
   const state = await snapshot(page)
-  assert.equal(state.title, "My title")
-  assert.equal(state.model, model)
-  await page.postMessage({ type: "send", text: "Follow up" })
-  await page.output({ method: "turn/completed", params: { threadId: "thread", turn: { id: "next", status: "completed" } } })
-  assert.equal(page.input.filter(m => (m as { method: string }).method === "quackie/title").length, 1)
+  assert.equal(state.title, "Window layout")
+  assert.equal(state.sessions[0]?.title, state.title)
+  assert.equal(state.lines.at(-1)?.text, "# Details\nBody")
+  await page.output({ method: "item/completed", params: { threadId: "thread",
+    item: { type: "agentMessage", id: "answer", text: "# Chat title: Window layout\n\n# Details\nBody." } } })
+  await page.output({ method: "turn/completed", params: { threadId: "thread", turn: { id: "a", status: "completed" } } })
+  assert.equal((await snapshot(page)).lines.at(-1)?.text, "# Details\nBody.")
+  assert.equal(page.input.length, 5)
+})
+
+test("ordinary Markdown headings remain visible when Codex omits the title", async () => {
+  const page = await startChat()
+  await page.postMessage({ type: "send", text: "Explain" })
+  await page.output({ method: "item/completed", params: { threadId: "thread",
+    item: { type: "agentMessage", id: "answer", text: "# Details\nBody" } } })
+  const state = await snapshot(page)
+  assert.equal(state.title, "Explain")
+  assert.equal(state.lines.at(-1)?.text, "# Details\nBody")
 })

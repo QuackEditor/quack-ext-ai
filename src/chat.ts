@@ -13,8 +13,7 @@ type Entry = {
   updated: number
   archived: boolean
   unread: boolean
-  titlePending?: boolean
-  titleInput?: string
+  provisional?: boolean
   revision?: string
   live?: Session
 }
@@ -79,6 +78,7 @@ export class Chat {
       if (typeof thread !== "string" || !thread || seen.has(thread) || !text(title) || typeof updated !== "number") continue
       seen.add(thread)
       const entry = this.create(thread, text(title).slice(0, 100), updated, archived === true, unread === true || running === true)
+      entry.provisional = fields(raw).provisional === true
       if (thread === index.selected && !entry.archived) {
         this.entries.delete(this.active.key)
         this.active = entry
@@ -90,7 +90,7 @@ export class Chat {
   private save() {
     this.writes = this.writes.then(async () => {
       const entries = Array.from(this.entries.values()).filter(e => e.title && e.thread)
-        .map(({ thread, title, updated, archived, unread, live }) => ({ thread, title, updated, archived, unread, running: !!live?.busy }))
+        .map(({ thread, title, updated, archived, unread, live, provisional }) => ({ thread, title, updated, archived, unread, provisional: !!provisional, running: !!live?.busy }))
       await storage.project.set(indexKey, { permission: this.permission, selected: this.active.title ? this.active.thread : "", entries })
       if (this.storageError) {
         this.storageError = ""
@@ -111,22 +111,21 @@ export class Chat {
     await this.save()
   }
 
+  applyTitle(session: Session, title: string) {
+    const entry = this.entries.get(session.key)
+    if (!entry?.provisional || entry.live !== session) return
+    entry.title = title
+    entry.provisional = false
+    this.refresh()
+    void this.save()
+  }
+
   async changed(session: Session, prompt?: string, completed?: string) {
     const entry = this.entries.get(session.key)
     if (!entry || entry.live !== session) return
     if (prompt && !entry.title) {
       entry.title = prompt.replace(/\s+/g, " ").slice(0, 100)
-      entry.titleInput = JSON.stringify({ prompt: prompt.slice(0, 1200), attachments: session.state.attachment.slice(0, 400) })
-    } else if (entry.titleInput && !session.busy) {
-      const input = entry.titleInput
-      entry.titleInput = undefined
-      // model/list has no prices. Never silently upgrade to a full-size model.
-      const model = ["gpt-6-luna", "gpt-5.6-luna", "gpt-5.4-mini", "gpt-5.1-codex-mini"].find(id =>
-        session.state.models.some(m => m.id === id && m.efforts.includes("low")))
-      if (completed && model) {
-        entry.titlePending = true
-        void this.write({ method: "quackie/title", params: { key: entry.key, model, input } }).catch(() => {})
-      }
+      entry.provisional = true
     }
     entry.updated = Date.now()
     entry.revision = completed
@@ -379,17 +378,6 @@ export class Chat {
 
   private async receive(m: Fields) {
     const id = m.id
-    if (m.method === "quackie/title") {
-      const { key, title } = fields(m.params)
-      const entry = typeof key === "number" && this.entries.get(key)
-      if (entry && entry.titlePending && typeof title === "string" && title) {
-        entry.titlePending = false
-        entry.title = title
-        this.refresh()
-        await this.save()
-      }
-      return
-    }
     if (m.method === "quackie/statusError") {
       this.storageError = "Could not save unread replies for this project."
       this.refresh()
@@ -511,8 +499,7 @@ export class Chat {
       else if (a.type === "rename" && entry.title) {
         const title = (await ctx.prompt({ title: "Rename chat", value: entry.title }))?.trim()
         if (!title) return
-        entry.titlePending = false
-        entry.titleInput = undefined
+        entry.provisional = false
         entry.title = title.slice(0, 100)
         await this.save()
       } else if (a.type === "archive" && !entry.live?.busy && entry.title) {

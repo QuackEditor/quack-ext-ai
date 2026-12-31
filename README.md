@@ -42,7 +42,7 @@ Use **Manage Slash Commands** for your own prompts and **Edit Chat Instructions*
 
 Click **New chat** (+) to start another conversation, even while a reply is running. There is only one unsent chat. Clicking + again returns to it with its draft and selection. Click the chat title at the top left to switch between chats or search this project’s titles. Running chats appear first. **!** means a chat needs approval and **●** marks an unread reply. Stop and approval buttons apply to the displayed chat. Concurrent chats work in the same project folder and can edit the same files.
 
-After the first successful reply, Quackie uses one extra low-effort Codex turn to name the chat. It sends the first prompt and attachment labels, without the attached contents. This uses your Codex allowance. If no supported budget model is available or generation fails, the first prompt stays as the title. Manual renames take precedence.
+New chats ask Codex to include a short title in the first reply. Quackie uses it in chat history and hides it from the conversation. This needs no extra model turn. If Codex skips the title, the first prompt stays as the title. Manual renames take precedence.
 
 Click **×** in the header or chat list to close an open chat. Stop a running reply first. Quackie asks before discarding an unsent draft or attachment. Saved chats leave **Open** and remain in history. Select one to resume it with the current project permissions.
 
