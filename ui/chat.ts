@@ -1,3 +1,4 @@
+import { setWelcomeHidden } from "./peek"
 import { icon } from "./icons"
 import { conversation, renderCommands } from "./commands"
 import { updatePicker } from "./picker"
@@ -143,7 +144,7 @@ window.quack.onMessage(s => {
     stopping: "Stopping…", offline: "Disconnected",
   })[s.status]
   $("#status").title = $("#status span").textContent!
-  $("#welcome").hidden = s.lines.length > 0
+  setWelcomeHidden(s.lines.length > 0)
   const rows = conversation(s.lines)
   // Trimming old history can shift an expanded group to a different row.
   const expanded = new Set(Array.from(log.querySelectorAll<HTMLDetailsElement>("details[open]"), d => d.dataset.group!))

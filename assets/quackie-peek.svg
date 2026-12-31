@@ -34,24 +34,29 @@
     </clipPath>
   </defs>
 
-  <path fill="url(#tangerine)" d="M642 954H698V994C719 1026 682 1032 635 1027Q600 1024 604 1006Q606 995 642 985Z
-    M733 958H800V992C826 1000 821 1029 781 1029H741C705 1029 706 1003 733 991Z"/>
-  <g clip-path="url(#body)">
-    <path fill="url(#sun)" d="M280 320H1140V990H280Z"/>
-    <path fill="url(#fold)" d="M375 796C558 1026 1028 933 1135 600V1000H375Z"/>
-    <path fill="url(#light)" d="M280 565C351 415 505 340 657 351L656 310H280Z"/>
-    <path fill="url(#light)" d="M990 639Q1052 651 1125 594L1110 563Z"/>
-  </g>
+  <g id="peek">
+    <path fill="url(#tangerine)" d="M642 954H698V994C719 1026 682 1032 635 1027Q600 1024 604 1006Q606 995 642 985Z
+      M733 958H800V992C826 1000 821 1029 781 1029H741C705 1029 706 1003 733 991Z"/>
+    <g clip-path="url(#body)">
+      <path fill="url(#sun)" d="M280 320H1140V990H280Z"/>
+      <path fill="url(#fold)" d="M375 796C558 1026 1028 933 1135 600V1000H375Z"/>
+      <path fill="url(#light)" d="M280 565C351 415 505 340 657 351L656 310H280Z"/>
+      <path fill="url(#light)" d="M990 639Q1052 651 1125 594L1110 563Z"/>
+    </g>
 
-  <path d="M758 743C781 823 916 856 960 772" fill="none" stroke="#f88a13" stroke-width="34" stroke-linecap="round"/>
-  <g fill="#382315">
-    <ellipse cx="347" cy="518" rx="18" ry="26" transform="rotate(19 347 518)"/>
-    <ellipse cx="516" cy="556" rx="20" ry="29" transform="rotate(19 516 556)"/>
+    <path id="wing" d="M758 743C781 823 916 856 960 772" fill="none" stroke="#f88a13" stroke-width="34" stroke-linecap="round"/>
+
+    <g id="head">
+      <g fill="#382315">
+        <ellipse cx="347" cy="518" rx="18" ry="26" transform="rotate(19 347 518)"/>
+        <ellipse cx="516" cy="556" rx="20" ry="29" transform="rotate(19 516 556)"/>
+      </g>
+      <g clip-path="url(#bill)">
+        <path fill="url(#tangerine)" d="M110 545H500V710H110Z"/>
+        <path fill="#f64d20" opacity=".7" d="M110 632C182 705 393 674 502 629V715H110Z"/>
+        <path fill="url(#light)" d="M110 620C196 575 358 614 454 573L424 542H110Z"/>
+      </g>
+      <path id="ticks" d="M278 306L320 346M354 253L377 309" fill="none" stroke="#ff8119" stroke-width="36" stroke-linecap="round"/>
+    </g>
   </g>
-  <g clip-path="url(#bill)">
-    <path fill="url(#tangerine)" d="M110 545H500V710H110Z"/>
-    <path fill="#f64d20" opacity=".7" d="M110 632C182 705 393 674 502 629V715H110Z"/>
-    <path fill="url(#light)" d="M110 620C196 575 358 614 454 573L424 542H110Z"/>
-  </g>
-  <path d="M278 306L320 346M354 253L377 309" fill="none" stroke="#ff8119" stroke-width="36" stroke-linecap="round"/>
 </svg>
