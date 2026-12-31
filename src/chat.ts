@@ -1,4 +1,5 @@
 import { storage, type CommandContext, type Json, type WebProcess, type WebView } from "quack"
+import type { Attachment } from "./context"
 import { Session } from "./session"
 import { fields, text, type Fields } from "./wire"
 import { pageSize, type Favorite, type Permission, type SessionRow, type State } from "./shared"
@@ -295,6 +296,19 @@ export class Chat {
     }, 40)
   }
 
+  private queued: Attachment[] = []
+
+  attach(part: Attachment) {
+    const session = this.active.live
+    if (!this.connected || !session) {
+      this.queued.push(part)
+      return
+    }
+    try { session.attach([part]) }
+    catch (e) { session.state.error = String(e) }
+    this.refresh()
+  }
+
   async connect() {
     try {
       if (!this.restored) {
@@ -398,6 +412,7 @@ export class Chat {
         this.connected = true
         if (this.threads.size || match || unread) void this.save()
         if (!this.active.live?.busy) await this.open(this.active)
+        for (const part of this.queued.splice(0)) this.attach(part)
         for (const live of this.threads.values()) {
           if (live.busy) await live.loadRejoined()
         }

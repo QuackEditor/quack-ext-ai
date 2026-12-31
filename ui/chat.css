@@ -32,7 +32,7 @@ button[aria-expanded=true], #archived[aria-pressed=true] { box-shadow: inset 0 -
 svg { flex: none; width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.45; stroke-linecap: round; stroke-linejoin: round }
 svg:is(.pencil,.folder,.archive,.terminal) { stroke-width: 1.15 }
 svg.stop { fill: currentColor; stroke: none }
-:is(#chatTitle, .chat-name, #model, #name, #clear span, #status span) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+:is(#chatTitle, .chat-name, #model, #name, #chips span, #status span) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 button:where(#close, #new, .row-close, .row-action, #star, #reset, #attach) {
   flex: none; width: 1.5rem; height: 1.5rem; padding: 0; justify-content: center; color: var(--muted);
 }
@@ -194,8 +194,8 @@ textarea::placeholder { max-width: 100% }
 :is(#send,#stop,#allow):hover:enabled { background: color-mix(in srgb, var(--accent) 84%, var(--fg)); color: var(--bg) }
 :is(#send,#stop,#allow):active:enabled { box-shadow: inset 0 1px 3px #0004 }
 #send:disabled { background: var(--rest); color: var(--muted); box-shadow: inset 0 0 0 1px var(--edge); opacity: 1 }
-#clear { max-width: 100%; color: var(--accent); background: var(--tint); border-radius: .25rem; margin-bottom: .5rem }
-#clear:hover { background: var(--hover) }
+#chips button { max-width: 100%; color: var(--accent); background: var(--tint); border-radius: .25rem; margin-bottom: .5rem }
+#chips button:hover { background: var(--hover) }
 #error, #approval { margin-bottom: .5rem; overflow: auto; max-height: 30vh; overflow-wrap: anywhere; font-size: var(--small) }
 #error { color: var(--error); align-items: start; padding: .25rem }
 #retry { margin-left: auto; color: var(--fg); background: var(--rest) }
@@ -269,3 +269,7 @@ button[aria-pressed=true] .check { color: var(--accent); margin-left: auto }
   appearance: none; width: 1rem; height: 1rem; margin-top: -.3125rem;
   background: var(--accent); border: 2px solid var(--surface); border-radius: 50%; box-shadow: 0 0 0 1px var(--accent);
 }
+#context { color: var(--muted); font-weight: 600; padding-inline: .25rem }
+#chips, #slash:not([hidden]) { display: flex; flex-wrap: wrap; column-gap: .375rem; max-height: 18vh; overflow: auto }
+#chips button, #slash button { font-size: var(--small) }
+#slash button { color: var(--accent); margin-bottom: .25rem }

@@ -1,3 +1,5 @@
+import { registerSettings, target, type Ask, type Attachment } from "./context"
+import { guarded, registerTools } from "./tools"
 import { Chat, type Category } from "./chat"
 import { accounts, commands, inlineHints, ui, webviews, type WebView, type InlineHintContext, type InlineHint } from "quack"
 import { fill, frame, gapAt, recentChange, reusable, rewrite, route, type Change, type Frame } from "./completion"
@@ -16,11 +18,13 @@ interface Snapshot {
 }
 
 export function activate(): void {
-  registerChat()
+  registerSettings()
+  registerTools(registerChat())
   registerCompletions()
 }
 
-function registerChat(): void {
+function registerChat(): Ask {
+  const queued = new WeakMap<WebView, Attachment[]>()
   const sessions = new Map<WebView, Chat>()
   const pending = new WeakMap<WebView, Category>()
   for (const [command, category] of [["nextRunning", "running"], ["nextApproval", "approvals"], ["nextUnread", "unread"]] as const) {
@@ -44,16 +48,27 @@ function registerChat(): void {
         sessions.delete(view)
         chat.dispose()
       })
+      for (const part of queued.get(view) ?? []) chat.attach(part)
+      queued.delete(view)
       await chat.connect()
     },
     onMessage(ctx, view, action) {
       return sessions.get(view)?.act(ctx, action)
     },
   })
+  const ask: Ask = async (ctx, part) => {
+    if (!part.content || part.content.length > 24000) return ui.notify("Choose a nonempty selection up to 24,000 characters.", "warning")
+    const view = await ctx.showWebView("chat", { location: "right" })
+    const chat = sessions.get(view)
+    if (chat) chat.attach(part)
+    else queued.set(view, [...queued.get(view) ?? [], part])
+  }
+  commands.register("ask", { run: ctx => guarded(ctx, async () => ask(ctx, await target(ctx))) })
   commands.register("chat", { async run(ctx) { await ctx.showWebView("chat") } })
   commands.register("chatTab", {
     async run(ctx) { await ctx.showWebView("chat", { location: "tab" }) },
   })
+  return ask
 }
 
 function registerCompletions(): void {

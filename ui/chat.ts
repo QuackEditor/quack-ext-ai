@@ -52,6 +52,20 @@ document.addEventListener("pointerdown", dismissPermissions)
 document.addEventListener("focusin", dismissPermissions)
 
 function resize() {
+  const slash = $("#slash")
+  slash.hidden = !/^\/[a-z]*$/.test(input.value)
+  if (!slash.hidden) {
+    const matches = ["review", "explain", "fix", "test", "plan", "refactor", "commit", "compact"]
+      .map(name => "/" + name).filter(name => name.startsWith(input.value))
+    slash.replaceChildren(...matches.map(name => {
+      const option = document.createElement("button")
+      option.type = "button"
+      option.textContent = name
+      option.onclick = () => { input.value = name + " "; input.focus(); resize() }
+      return option
+    }))
+    slash.hidden = !matches.length
+  }
   input.style.height = "auto"
   input.style.height = input.scrollHeight + "px"
   button("send").disabled = state?.status !== "ready" || !input.value.trim() || !!pending
@@ -154,8 +168,19 @@ window.quack.onMessage(s => {
   button("attach").disabled = s.status !== "ready"
   button("older").hidden = !s.older
   button("older").disabled = s.loading || s.status !== "ready"
-  button("clear").hidden = !s.attachment
-  $("#clear span").textContent = s.attachment
+  button("context").disabled = s.status !== "ready"
+  if (switched || s.attachment !== state?.attachment) {
+    $("#chips").replaceChildren(...s.attachments.map((label, index) => {
+      const chip = document.createElement("button")
+      chip.type = "button"
+      chip.title = "Remove " + label
+      const span = document.createElement("span")
+      span.textContent = label
+      chip.append(icon("clip"), span, icon("close"))
+      chip.onclick = () => post({ type: "remove", index })
+      return chip
+    }))
+  }
   button("send").hidden = s.status === "working" || s.status === "stopping"
   button("stop").hidden = !button("send").hidden
   button("stop").disabled = s.status === "stopping"
@@ -167,7 +192,7 @@ window.quack.onMessage(s => {
 })
 
 button("older").onclick = () => post({ type: "older" })
-for (const type of ["new", "stop", "retry", "attach", "clear"] as const) {
+for (const type of ["new", "stop", "retry", "attach", "context"] as const) {
   button(type).onclick = () => {
     post({ type })
     input.focus()
@@ -185,7 +210,14 @@ for (const idea of document.querySelectorAll<HTMLButtonElement>("#ideas button")
     resize()
   }
 }
-input.oninput = resize
+input.oninput = event => {
+  const pos = input.selectionStart
+  if (event instanceof InputEvent && event.data === "@" && !event.isComposing && state?.status === "ready" && /(?:^|\s)@$/.test(input.value.slice(0, pos))) {
+    input.setRangeText("", pos - 1, pos, "end")
+    post({ type: "context" })
+  }
+  resize()
+}
 window.onresize = resize
 input.onkeydown = e => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {

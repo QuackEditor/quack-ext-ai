@@ -1,3 +1,4 @@
+import { context, cue, expand, selection, type Attachment } from "./context"
 import type { Chat } from "./chat"
 import { projectLink } from "./link"
 import { storage, type CommandContext, type Json } from "quack"
@@ -20,7 +21,7 @@ const send = "turn/start", stop = "turn/interrupt"
 
 export class Session {
   state: Conversation = {
-    permission: "read", status: "connecting", models: [], model: "", effort: "", cwd: "", error: "", lines: [], attachment: "",
+    permission: "read", status: "connecting", models: [], model: "", effort: "", cwd: "", error: "", lines: [], attachment: "", attachments: [],
     sent: 0,
   }
   displayedTurn = ""
@@ -31,7 +32,22 @@ export class Session {
   private turn = ""
   private skipTurn?: string
 
-  private selection = ""
+  private parts: Attachment[] = []
+
+  attach(parts: Attachment[]) {
+    const next = [...this.parts, ...parts]
+    if (next.length > 8 || next.reduce((n, p) => n + p.content.length, 0) > 24000)
+      throw Error("Attach up to eight items and 24,000 characters in total.")
+    this.parts = next
+    this.state.attachments = next.map(p => p.label)
+    this.state.attachment = this.state.attachments.join(", ")
+  }
+
+  private remove(index?: number) {
+    if (index === undefined) this.parts = []
+    else this.parts.splice(index, 1)
+    this.attach([])
+  }
   private answers = new Map<string, Line>()
   private approvals: Approval[] = []
   private group = 0
@@ -228,8 +244,10 @@ export class Session {
       } else if (a.type === "decide" && this.approvals.length && a.id === this.approvals[0]!.id && typeof a.allow === "boolean") {
         const { id } = this.approvals.shift()!
         await this.chat.write({ id, result: { decision: a.allow ? "accept" : "decline" } })
+      } else if (a.type === "remove" && typeof a.index === "number" && Number.isInteger(a.index) && a.index >= 0) {
+        this.remove(a.index)
       } else if (a.type === "clear") {
-        this.selection = s.attachment = ""
+        this.remove()
       } else if ((a.type === "choose" || a.type === "favorite") && this.thread) {
         const model = s.models.find(m => m.id === a.model)
         if (!model || typeof a.effort !== "string") return
@@ -255,17 +273,19 @@ export class Session {
             if (!confirmed || !this.chat.selected(this) || thread !== this.thread || s.status !== "ready") return
           }
           await this.chat.setPermission(mode)
-        } else if (a.type === "attach") {
-          const content = (await ctx.readSelections().catch(() => [])).filter(Boolean).join("\n")
-          if (!content) throw Error("Select text in the editor with Quackie docked on the right.")
-          if (content.length > 24000) throw Error("Select up to 24,000 characters.")
-          this.selection = content
-          s.attachment = "Selection · " + content.length + " chars"
+        } else if (a.type === "attach" || a.type === "context") {
+          const parts = a.type === "attach" ? [await selection(ctx)] : await context(ctx)
+          if (this.chat.selected(this) && s.status === "ready") this.attach(parts)
         } else if (a.type === "send" && text(a.text).trim()) {
           const prompt = text(a.text).trim()
           if (prompt.length > 12000) throw Error("Send up to 12,000 characters.")
-          const input = this.selection ? prompt + "\n\nSelected text:\n" + this.selection : prompt
           s.status = "working"
+          const parts = this.parts
+          const label = s.attachment
+          const attachment = parts.length === 1 && parts[0]!.label.startsWith("Selection · ")
+            ? "\n\nSelected text:\n" + parts[0]!.content
+            : parts.length ? "\n\nAttached context:\n" + parts.map(p => p.label + "\n" + p.content).join("\n\n") : ""
+          const input = await expand(prompt) + attachment
           const params: Record<string, Json> = { ...permissions(s.permission), threadId: this.thread, input: [{ type: "text", text: input, text_elements: [] }] }
           if (this.override) {
             params.model = s.model
@@ -277,9 +297,10 @@ export class Session {
           if (!this.chat.last && s.models.some(m => m.id === s.model && supports(m, s.effort))) {
             void this.remember({ model: s.model, effort: s.effort })
           }
-          this.line({ role: "you", text: prompt + (s.attachment ? "\n\n↳ " + s.attachment : "") })
+          this.line({ role: "you", text: prompt + (label ? "\n\n↳ " + label : "") })
           s.sent++
-          this.selection = s.attachment = ""
+          this.parts = this.parts.filter(p => !parts.includes(p))
+          this.attach([])
         }
       }
     } catch (e) {
@@ -389,6 +410,7 @@ export class Session {
           if (p.threadId === this.thread) this.line({ role: "tool", text: "Declined a request that could not be reviewed in full." })
           await this.chat.write({ id, result: { decision: "decline" } })
         } else {
+          void cue("notification")
           this.approvals.push({ id, label: command ? "Allow this command?" : "Allow file changes?", detail })
         }
       } else {
@@ -404,6 +426,7 @@ export class Session {
         s.error = text(fields(p.error).message).slice(0, 1000) || "Could not stop the turn."
       } else if (method === "turn/completed") {
         if (this.turn && turn.id !== this.turn) return
+        if (turn.status === "completed" || turn.status === "failed") void cue(turn.status === "failed" ? "warning" : "completion")
         if (turn.status === "failed") s.error = (text(fields(turn.error).message) || "Turn failed").slice(0, 1000)
         if (turn.status === "interrupted") this.line({ role: "tool", text: "Stopped" })
         this.resetTurn()
