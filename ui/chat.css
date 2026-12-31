@@ -54,7 +54,6 @@ header svg { width: 1.5rem; height: 1.5rem }
 #status b { flex: none; width: .5rem; height: .5rem; border-radius: 50%; background: var(--muted) }
 #status.ready span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%) }
 #status.ready b { background: var(--success) }
-header:has(#close[hidden]) #status { margin-right: .875rem }
 #status.offline b { background: var(--error) }
 #activity { display: flex; align-items: center; flex: none; font-size: .75rem; line-height: 1.25rem; padding-inline: .375rem; background: var(--tint); color: var(--accent); border-radius: .25rem }
 #activity.waiting { padding-left: .2rem; gap: .125rem }
