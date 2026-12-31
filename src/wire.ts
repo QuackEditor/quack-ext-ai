@@ -6,13 +6,24 @@ export function fields(value?: Json): Fields {
 }
 export function text(value?: Json): string { return typeof value === "string" ? value : "" }
 
+export const contextMarker = "\n\nAttached context:"
+export const selectionMarker = "\n\nSelected text:\n"
+
 export function displayPrompt(prompt: string) {
-  const context = prompt.indexOf("\n\nAttached context:\n")
-  if (context >= 0) prompt = prompt.slice(0, context) + "\n\n↳ Attached context"
-  prompt = prompt.split("\n\nQuackie instructions:\n")[0]!
-  const marker = "\n\nSelected text:\n"
-  const at = prompt.indexOf(marker)
-  return at < 0 ? prompt : prompt.slice(0, at) + "\n\n↳ Selection · " + (prompt.length - at - marker.length) + " chars"
+  const context = prompt.indexOf(contextMarker)
+  const selection = prompt.indexOf(selectionMarker)
+  const visible = (end: number) => prompt.slice(0, end).split("\n\nQuackie instructions:\n")[0]!
+  if (selection >= 0 && (context < 0 || selection < context)) {
+    return visible(selection) + "\n\n↳ Selection · " + (prompt.length - selection - selectionMarker.length) + " chars"
+  }
+  if (context < 0) return visible(prompt.length)
+  // Older prompts only identify the first file unambiguously. New multi-file
+  // prompts put all labels on the header line, before any file contents.
+  const header = context + contextMarker.length
+  const start = prompt[header] === "\n" ? header + 1 : header
+  const end = prompt.indexOf("\n", start)
+  const label = end < 0 ? "" : prompt.slice(start, end).trim()
+  return visible(context) + "\n\n↳ " + (label || "Attached context")
 }
 
 const prefix = "# Chat title: "

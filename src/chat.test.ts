@@ -373,8 +373,11 @@ test("reopen the last selected thread, load earlier messages and continue with s
   assert.equal(state.running, 0)
   assert.equal(state.lines.map(line => line.text), ["Original\n\n↳ Selection · 6 chars", "Reply"])
   await reopened.postMessage({ type: "older" })
-  await reopened.output({ id: 5, result: { data: [{ items: [{ type: "agentMessage", text: "Past" }] }] } })
-  assert.equal((await snapshot(reopened)).lines[0]?.text, "Past")
+  await reopened.output({ id: 5, result: { data: [{ items: [
+    { type: "userMessage", content: [{ type: "text", text: "Explain\n\nQuackie instructions:\nrules\n\nAttached context:\nsrc/activation.go\nsecret\n\nexample.ts\nmore" }] },
+    { type: "agentMessage", text: "Past" },
+  ] }] } })
+  assert.equal((await snapshot(reopened)).lines.slice(0, 2).map(line => line.text), ["Explain\n\n↳ src/activation.go", "Past"])
   await reopened.postMessage({ type: "send", text: "Continue" })
   assert.equal(reopened.input.at(-1), { method: "turn/start", id: 6, params: {
     sandboxPolicy: { type: "dangerFullAccess" }, approvalPolicy: "never", approvalsReviewer: "user",

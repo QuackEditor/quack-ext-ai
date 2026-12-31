@@ -16,6 +16,16 @@ let state: State | undefined
 let pending = ""
 const drafts = new Map<number, { value: string, pending: string, sent: number, top?: number }>()
 let previous = conversation([])
+const articles: HTMLElement[] = []
+const isPrompt = (line: typeof previous[number]) => !Array.isArray(line) && line.role === "you"
+
+// Let tall prompts scroll up far enough to leave the reply readable.
+const promptSize = new ResizeObserver(entries => {
+  for (const entry of entries) {
+    const prompt = entry.target as HTMLElement
+    prompt.style.setProperty("--prompt-height", entry.borderBoxSize[0]!.blockSize + "px")
+  }
+})
 
 for (const el of document.querySelectorAll<HTMLElement>("[data-icon]")) {
   el.replaceWith(icon(el.dataset.icon as Parameters<typeof icon>[0]))
@@ -101,7 +111,9 @@ window.quack.onMessage(s => {
       sent = saved?.sent
       top = saved?.top
       showPermissions(false)
+      promptSize.disconnect()
       log.replaceChildren()
+      articles.length = 0
       previous = []
     }
     selectSession(s.key)
@@ -148,10 +160,27 @@ window.quack.onMessage(s => {
   const rows = conversation(s.lines)
   // Trimming old history can shift an expanded group to a different row.
   const expanded = new Set(Array.from(log.querySelectorAll<HTMLDetailsElement>("details[open]"), d => d.dataset.group!))
-  while (log.children.length > rows.length) log.lastElementChild!.remove()
+  // Each turn bounds its sticky prompt. Rebuild only where turn boundaries change.
+  const changed = rows.findIndex((line, i) => i < previous.length && isPrompt(line) !== isPrompt(previous[i]!))
+  const keep = changed < 0 ? rows.length : changed
+  while (articles.length > keep) {
+    const row = articles.pop()!
+    const turn = row.parentElement!
+    promptSize.unobserve(row)
+    row.remove()
+    if (!turn.childElementCount) turn.remove()
+  }
   rows.forEach((line, i) => {
-    const old = previous[i]
-    const row = log.children[i] as HTMLElement || log.appendChild(document.createElement("article"))
+    const old = i < keep ? previous[i] : undefined
+    let row = articles[i]
+    if (!row) {
+      let turn = log.lastElementChild
+      if (!turn || isPrompt(line)) {
+        turn = log.appendChild(document.createElement("div"))
+      }
+      row = turn.appendChild(document.createElement("article"))
+      articles.push(row)
+    }
     if (Array.isArray(line)) {
       if (Array.isArray(old) && old.length === line.length && line.every((c, j) =>
         c.group === old[j]!.group && c.text === old[j]!.text && c.status === old[j]!.status &&
@@ -165,14 +194,17 @@ window.quack.onMessage(s => {
     if (line.role === "codex") renderMarkdown(row, line.text, s.cwd)
     else if (line.role === "you") {
       const attachment = /\n\n↳ ([^\n]+)$/.exec(line.text)
-      row.textContent = line.text.slice(0, attachment?.index)
+      const bubble = document.createElement("div")
+      bubble.textContent = line.text.slice(0, attachment?.index)
+      row.replaceChildren(bubble)
+      promptSize.observe(row)
       if (attachment) {
         const context = document.createElement("div")
         const label = document.createElement("span")
         label.textContent = attachment[1]!
         context.className = "request-context"
         context.append(icon("clip"), label)
-        row.append(context)
+        bubble.append(context)
       }
     } else row.textContent = line.text
   })

@@ -14,7 +14,7 @@
   --pad: clamp(.75rem, 3.5vw, 1.5rem);
   --small: .875rem;
   --bar: 26px; /* Quack panelHeaderHeight and panelClose width */
-  background: var(--bg);
+  background: var(--surface);
   color: var(--fg);
 }
 textarea, input { caret-color: var(--accent) }
@@ -121,7 +121,7 @@ main > section { width: min(100%, 48rem); margin: 0 auto; padding-inline: var(--
 #welcome .symbol:hover { background: none }
 .symbol svg { display: block; width: 100%; height: 100%; stroke: none; pointer-events: none }
 #welcome h1 { font-size: 1.375rem; line-height: 1.3; font-weight: 600; letter-spacing: -.025em; margin: .25rem 0 .375rem }
-#welcome p { color: var(--muted); font-size: .9375rem; max-width: 30ch; margin: auto; text-wrap: balance }
+#welcome p { color: var(--muted); font-size: .9375rem; max-width: 30ch; margin: auto; text-wrap: pretty }
 #ideas { margin: 1.5rem auto 0; max-width: 17.5rem; padding-block: .375rem; border-block: 1px solid var(--edge) }
 #ideas button { width: 100%; padding: .4375rem .625rem; gap: .625rem; font-size: .9375rem; text-align: left; border-radius: .25rem }
 #ideas svg { color: var(--muted) }
@@ -136,9 +136,14 @@ main > section { width: min(100%, 48rem); margin: 0 auto; padding-inline: var(--
 #lines { overflow-wrap: anywhere }
 article { margin: 1.25rem 0; white-space: pre-wrap }
 article.you {
+  position: sticky; top: min(0px, 40% - var(--prompt-height, 0px)); z-index: 1;
+  pointer-events: none; padding-block: .625rem; margin-block: .625rem;
+}
+article.you > div {
+  pointer-events: auto;
   margin-left: auto; width: fit-content; max-width: 92%; padding: .5rem .875rem;
   border-radius: 1rem 1rem .25rem 1rem;
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
   box-shadow: inset 0 0 0 1px var(--tint);
 }
 .request-context {
@@ -192,7 +197,7 @@ article.commands { color: var(--muted); white-space: normal; font-size: .9375rem
 }
 
 /* Composer */
-form { margin: 0; padding: .5rem; background: var(--surface); border-top: 1px solid var(--edge) }
+form { margin: 0; padding: .5rem; background: var(--bg); border-top: 1px solid var(--edge) }
 textarea { display: block; width: 100%; resize: none; outline: none; padding: .125rem .25rem; max-height: 25vh; min-height: 2rem; margin-bottom: .5rem }
 textarea::placeholder { max-width: 100% }
 #actions { position: relative; gap: 2px; margin: 0 calc(3px - .5rem) calc(3px - .5rem) }
