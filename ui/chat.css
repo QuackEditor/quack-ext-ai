@@ -14,7 +14,7 @@
   --pad: clamp(.75rem, 3.5vw, 1.5rem);
   --small: .875rem;
   --bar: 26px; /* Quack panelHeaderHeight and panelClose width */
-  background: var(--bg);
+  background: var(--surface);
   color: var(--fg);
 }
 textarea, input { caret-color: var(--accent) }
@@ -192,7 +192,7 @@ article.commands { color: var(--muted); white-space: normal; font-size: .9375rem
 }
 
 /* Composer */
-form { margin: 0; padding: .5rem; background: var(--surface); border-top: 1px solid var(--edge) }
+form { margin: 0; padding: .5rem; background: var(--bg); border-top: 1px solid var(--edge) }
 textarea { display: block; width: 100%; resize: none; outline: none; padding: .125rem .25rem; max-height: 25vh; min-height: 2rem; margin-bottom: .5rem }
 textarea::placeholder { max-width: 100% }
 #actions { position: relative; gap: 2px; margin: 0 calc(3px - .5rem) calc(3px - .5rem) }
