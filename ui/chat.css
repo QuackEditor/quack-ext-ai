@@ -139,7 +139,6 @@ article.you {
 }
 .request-context svg { width: .9375rem; height: 1.25rem }
 .request-context span { min-width: 0 }
-article.codex:before { content: 'Quackie'; display: block; padding-left: 1.75rem; line-height: 1.25rem; background: url("QUACKIE_ICON") no-repeat left center / 1.25rem; font-size: var(--small); font-weight: 600; color: var(--fg); margin-bottom: .5rem }
 article.tool { color: var(--muted); font-size: var(--small) }
 pre, code, .tool { font-family: var(--quack-mono, monospace); font-size: .9375em }
 pre, code { padding: .125em .25em; background: var(--surface); border-radius: .25rem }
