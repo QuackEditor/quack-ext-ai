@@ -38,3 +38,21 @@ export function splitReply(raw: string, done: boolean) {
   const title = raw.slice(prefix.length, end < 0 ? undefined : end).trim().slice(0, 100)
   return { title, body: end < 0 ? "" : raw.slice(end + 1).replace(/^\s*?\n/, "") }
 }
+
+// A Codex session has one working directory. Keep it explicit on resume,
+// and add the other approved roots only to workspace-write turns.
+export function workspaceParams(method: string, params: Fields, folders?: readonly string[]): Fields {
+  const cwd = folders?.[0]
+  if (!cwd) return params
+  if (method === "thread/start" || method === "thread/resume") {
+    const roots = "Quack workspace folders (paths only): " + JSON.stringify(folders)
+    return {
+      ...params, cwd,
+      developerInstructions: [text(params.developerInstructions) || titleInstruction, roots].join("\n\n"),
+    }
+  }
+  if (method !== "turn/start") return params
+  const policy = fields(params.sandboxPolicy)
+  if (policy.type !== "workspaceWrite") return { ...params, cwd }
+  return { ...params, cwd, sandboxPolicy: { ...policy, writableRoots: folders.slice(1) } }
+}

@@ -1,7 +1,7 @@
 import { storage, type CommandContext, type Json, type WebProcess, type WebView } from "quack"
 import type { Attachment } from "./context"
 import { Session } from "./session"
-import { fields, text, type Fields } from "./wire"
+import { fields, text, workspaceParams, type Fields } from "./wire"
 import { pageSize, type Favorite, type Permission, type SessionRow, type State } from "./shared"
 
 export type Category = "running" | "approvals" | "unread"
@@ -370,7 +370,7 @@ export class Chat {
     const id = ++this.next
     this.requests.set(id, { session, method })
     try {
-      await this.write({ method, params, id })
+      await this.write({ method, params: workspaceParams(method, params, this.process?.workspaceFolders), id })
     } catch (e) {
       this.requests.delete(id)
       throw e
