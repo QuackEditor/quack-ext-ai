@@ -14,8 +14,6 @@ Open a local project with **Quack extension API 14**. Find **Quackie** in **Sett
 
 Chat requires **Linux**, a Quack build with `quack-webview` and the [Codex CLI](https://developers.openai.com/codex/cli/). Install the CLI on your PATH or in `~/.local/bin`. Run `codex login` if needed. No DeepSeek key is required for chat.
 
-In a Quack workspace, choose **Allow for all local folders** when approving Codex to use multiple folders in one chat. The active file’s folder is the working directory. Quackie passes the other approved local folders to Codex as additional writable roots in workspace-write mode. Read-only chats stay read-only.
-
 1. Open the right sidebar and click **Quackie: Open Chat**, or run **Quackie: Open Chat in Tab** from the command palette. If prompted, download the WebView runtime.
 2. Ask about the project, or select code in the editor and choose **+ → Selection** to attach a snapshot of unsaved text. Click the chip to remove it.
 3. Press **Enter** to send, **Shift+Enter** for a newline, or the stop button to interrupt. Review command and patch requests before choosing **Allow once** or **Decline**.
@@ -29,6 +27,18 @@ Consecutive commands share a collapsed row that updates as they run. Expand it t
 Quackie renders Markdown as Codex replies. Click a file link to open it in a Quack tab. Paths are relative to the project root. Absolute paths inside the project also work. Links such as `src/chat.ts#L42` and `src/chat.ts:42:3` jump to the specified location. External URLs remain text.
 
 ![Quackie chat with project and code review prompts](assets/quackie-start-panel.png)
+
+### Use multiple folders in one chat
+
+For example, open your API and website in the same Quack workspace.
+
+1. Open a file in the API folder, then launch Quackie. Codex starts in that folder. With no workspace file active, Quack uses the first folder.
+2. Check the Codex executable and choose **Allow for all local folders** to include the website. Choose **Allow for this folder** to keep the chat focused on the API. SSH folders, restricted folders and folders added later are excluded from the shared list.
+3. Try “Compare the API response for orders with the fields the website displays.” You can do this in **Read-only** mode.
+
+New and resumed chats use the folders approved for the running program. Switching editor tabs leaves its working directory unchanged. In **Ask for approval** and **Approve for me** modes, Codex can edit the additional approved folders. **Full access** extends beyond the workspace. See [Chat access](#chat-access) before changing modes.
+
+To change a folder approval, finish or stop running turns first. In Quack, open **Settings → Preferences → Git & tools → Executables and search paths**, revoke Codex under **Project approvals** for the relevant folder and reopen Quackie.
 
 ### Bring editor context into chat
 
