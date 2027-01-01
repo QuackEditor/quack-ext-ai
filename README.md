@@ -14,6 +14,8 @@ Open a local project with **Quack extension API 14**. Find **Quackie** in **Sett
 
 Chat requires **Linux**, a Quack build with `quack-webview` and the [Codex CLI](https://developers.openai.com/codex/cli/). Install the CLI on your PATH or in `~/.local/bin`. Run `codex login` if needed. No DeepSeek key is required for chat.
 
+In a Quack workspace, choose **Allow for all local folders** when approving Codex to use multiple folders in one chat. The active file’s folder is the working directory. Quackie passes the other approved local folders to Codex as additional writable roots in workspace-write mode. Read-only chats stay read-only.
+
 1. Open the right sidebar and click **Quackie: Open Chat**, or run **Quackie: Open Chat in Tab** from the command palette. If prompted, download the WebView runtime.
 2. Ask about the project, or select code in the editor and choose **+ → Selection** to attach a snapshot of unsaved text. Click the chip to remove it.
 3. Press **Enter** to send, **Shift+Enter** for a newline, or the stop button to interrupt. Review command and patch requests before choosing **Allow once** or **Decline**.
